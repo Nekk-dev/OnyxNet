@@ -24,6 +24,23 @@ jobs:
         run: dotnet publish src/OnyxNet.App/OnyxNet.App.csproj -c Release -r win-x64 --self-contained false -o publish
       - name: Publish app (self-contained, win-x64, no .NET install needed)
         run: dotnet publish src/OnyxNet.App/OnyxNet.App.csproj -c Release -r win-x64 --self-contained true -o publish-standalone
+      - name: UI self-test (opens every page, saves screenshots)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "publish-standalone\OnyxNet.exe" -ArgumentList "--self-test" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "Self-test timed out"; $code = 1 } else { $code = $p.ExitCode }
+          $dir = Join-Path $env:LOCALAPPDATA "ONYX\OnyxNet\selftest"
+          if (Test-Path "$dir\selftest.log") { Get-Content "$dir\selftest.log" } else { Write-Host "No self-test log was written" }
+          $logs = Join-Path $env:LOCALAPPDATA "ONYX\OnyxNet\logs"
+          if (Test-Path $logs) { Get-ChildItem $logs | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 } }
+          if (Test-Path $dir) { Copy-Item $dir -Destination selftest-output -Recurse }
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-selftest-screenshots
+          path: selftest-output
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: onyxnet-win-x64

@@ -72,3 +72,77 @@ public interface ISettingsStore
     Task<string?> GetAsync(string key, CancellationToken ct = default);
     Task SetAsync(string key, string value, CancellationToken ct = default);
 }
+
+public interface INeighborTableReader
+{
+    NeighborTableResult Read();
+}
+
+public sealed record NeighborTableResult(IReadOnlyList<NeighborEntry> Entries, bool Available, string? Error);
+
+public interface IAdapterProvider
+{
+    IReadOnlyList<AdapterInfo> GetAdapters();
+}
+
+public interface IVendorLookup
+{
+    /// <summary>True when an OUI database has been loaded.</summary>
+    bool IsLoaded { get; }
+    string StatusText { get; }
+    string? Lookup(string macAddress);
+}
+
+public interface IDeviceRepository
+{
+    Task<IReadOnlyList<StoredDevice>> LoadAllAsync(CancellationToken ct = default);
+    Task UpsertAsync(StoredDevice device, CancellationToken ct = default);
+    Task DeleteAsync(string macAddress, CancellationToken ct = default);
+    Task ClearAsync(CancellationToken ct = default);
+}
+
+public interface IDeviceMonitor
+{
+    IReadOnlyList<DeviceSnapshot> Devices { get; }
+    bool IsScanning { get; }
+    string? LastError { get; }
+    bool NeighborTableAvailable { get; }
+    event EventHandler? DevicesUpdated;
+    event EventHandler<ActivityEvent>? ActivityRaised;
+    Task RefreshNowAsync(CancellationToken ct = default);
+    /// <summary>Probes the given hosts with ICMP echo to populate the neighbor cache. Private addresses only.</summary>
+    Task<int> ProbeAsync(IReadOnlyList<System.Net.IPAddress> hosts, IProgress<(int Done, int Total)>? progress, CancellationToken ct);
+    Task SetTrustedAsync(string macAddress, bool trusted);
+    Task RemoveAsync(string macAddress);
+    Task ClearHistoryAsync();
+}
+
+public interface IPortScanner
+{
+    Task<PortScanSummary> ScanAsync(
+        IReadOnlyList<System.Net.IPAddress> hosts, IReadOnlyList<int> ports, TimeSpan connectTimeout, int maxParallel,
+        IProgress<PortScanProgress>? progress, CancellationToken ct);
+}
+
+public sealed record FirewallRuleInfo(string Name, string? ProgramPath, string Protocol, string LocalPorts, string Profiles);
+
+public sealed record FirewallProfileState(string Profile, bool Enabled);
+
+public sealed record FirewallSnapshot(
+    bool Available,
+    string? Error,
+    IReadOnlyList<FirewallProfileState> Profiles,
+    IReadOnlyList<FirewallRuleInfo> InboundAllowRules);
+
+/// <summary>Read-only view of Windows Defender Firewall. ONYXNET never changes rules from here.</summary>
+public interface IFirewallInspector
+{
+    Task<FirewallSnapshot> ReadAsync(CancellationToken ct = default);
+}
+
+public interface IPublicIpLookup
+{
+    /// <summary>Contacts an external service. Must only be called after explicit user confirmation.</summary>
+    Task<string> LookupAsync(CancellationToken ct = default);
+    string ServiceHost { get; }
+}

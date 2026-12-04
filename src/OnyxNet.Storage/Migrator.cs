@@ -126,6 +126,9 @@ internal static class Migrator
             UpdatedAt TEXT NOT NULL
         );
         """,
+        """
+        CREATE UNIQUE INDEX UX_Devices_MacAddress ON Devices(MacAddress) WHERE MacAddress IS NOT NULL;
+        """,
     ];
 
     public static int Apply(SqliteConnection conn, ILogger log)

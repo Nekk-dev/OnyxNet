@@ -1,0 +1,191 @@
+<UserControl x:Class="OnyxNet.App.Views.DevicesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Padding" Value="12,7"/>
+        </Style>
+        <Style x:Key="StatusDotShape" TargetType="Ellipse">
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="Height" Value="7"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Fill" Value="{StaticResource TextMutedBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusLevel}" Value="ok"><Setter Property="Fill" Value="{StaticResource PositiveBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding StatusLevel}" Value="warn"><Setter Property="Fill" Value="{StaticResource WarningBrush}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <Grid Margin="36,30,36,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid>
+                <StackPanel>
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource PageHeading}"/>
+                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                    <Button Content="Clear history…" Command="{Binding ClearHistoryCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,0"/>
+                    <Button Command="{Binding ScanNetworkCommand}" MinWidth="120">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                                <Setter Property="Content" Value="Scan network…"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsProbing}" Value="True"><Setter Property="Content" Value="Cancel scan"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <Rectangle Grid.Row="1" Style="{StaticResource Divider}" Margin="0,18,0,16"/>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="200"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"
+                         ToolTip="Search by name, IP address, MAC address, vendor or type"/>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter}"/>
+            </Grid>
+
+            <StackPanel Grid.Row="3" Margin="0,10,0,10">
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None"
+                           Text="Devices are found from the Windows neighbor table (ARP and IPv6 Neighbor Discovery). It lists only devices this computer has recently talked to, so some devices may be missing until you scan. Device types are shown only when there is evidence."/>
+                <TextBlock Text="{Binding VendorStatus}" Style="{StaticResource Muted}" Margin="0,3,0,0"/>
+                <TextBlock Text="{Binding ProbeProgress}" Style="{StaticResource Secondary}" Margin="0,6,0,0"
+                           Visibility="{Binding ProbeProgress, Converter={StaticResource NullToCollapsed}}"/>
+                <Border Padding="14,10" Margin="0,8,0,0" BorderBrush="{StaticResource CriticalBrush}" BorderThickness="1" Background="{StaticResource PanelBrush}"
+                        Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}">
+                    <TextBlock Text="{Binding ErrorText, StringFormat='Device discovery is unavailable: {0}'}" TextWrapping="Wrap" TextTrimming="None"/>
+                </Border>
+            </StackPanel>
+
+            <Grid Grid.Row="4">
+                <DataGrid ItemsSource="{Binding View}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Device Name" Binding="{Binding Name}" Width="170"/>
+                        <DataGridTextColumn Header="IP Address" Binding="{Binding Ip}" Width="150"/>
+                        <DataGridTextColumn Header="MAC Address" Binding="{Binding Mac}" Width="150"/>
+                        <DataGridTextColumn Header="Vendor" Binding="{Binding Vendor}" Width="*"/>
+                        <DataGridTextColumn Header="Device Type" Binding="{Binding Type}" Width="100"/>
+                        <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="120">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Style="{StaticResource StatusDotShape}"/>
+                                        <TextBlock Text="{Binding Status}" Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="First Seen" Binding="{Binding FirstSeenText}" SortMemberPath="FirstSeen" Width="130"/>
+                        <DataGridTextColumn Header="Last Seen" Binding="{Binding LastSeenText}" SortMemberPath="LastSeen" Width="150"/>
+                        <DataGridTextColumn Header="Trust" Binding="{Binding TrustedText}" Width="70"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock Text="Reading the neighbor table…" Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="No devices discovered yet. Use Scan network to probe your local subnet." Style="{StaticResource Secondary}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding Rows.Count, Converter={StaticResource NonZeroToVisible}, ConverterParameter=zero}"/>
+                <TextBlock Text="No devices match your search." Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding ShowNoMatches, Converter={StaticResource BoolToVisibility}}"/>
+
+                <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="16,9" Background="#E6E6E6"
+                        Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}">
+                    <TextBlock Text="{Binding Toast}" Foreground="#0A0A0A" FontWeight="SemiBold" TextTrimming="None" TextWrapping="Wrap" MaxWidth="560"/>
+                </Border>
+            </Grid>
+
+            <TextBlock Grid.Row="5" Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="0,10,0,0"/>
+        </Grid>
+
+        <!-- Detail panel -->
+        <Border Grid.Column="1" Width="340" Background="{StaticResource SecondaryBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1,0,0,0" Visibility="{Binding SelectedRow, Converter={StaticResource NullToCollapsed}}">
+            <Grid DataContext="{Binding SelectedRow}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Margin="22,24,16,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource SectionHeading}" FontSize="18"/>
+                        <TextBlock Text="{Binding Ip}" Style="{StaticResource Secondary}" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="8,3" BorderThickness="0" ToolTip="Close"
+                            Command="{Binding DataContext.CloseDetailCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="22,0,16,0">
+                    <StackPanel>
+                        <TextBlock Text="ADDRESSES" Style="{StaticResource FieldLabel}" Margin="0,4,0,2"/>
+                        <TextBlock Text="{Binding AllAddresses}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="MAC ADDRESS" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Mac}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="VENDOR" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Vendor}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="{Binding VendorNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0"/>
+                        <TextBlock Text="DEVICE TYPE" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Type}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="{Binding TypeNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0"/>
+                        <TextBlock Text="STATUS" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="FIRST SEEN" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding FirstSeenText}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="LAST SEEN" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding LastSeenText}" Style="{StaticResource FieldValue}" Margin="0,0,0,16"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="2" Margin="22,12,16,20">
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,0,0,14"/>
+                    <Button Style="{StaticResource ActionButton}" Command="{Binding DataContext.ToggleTrustCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            IsEnabled="{Binding Snapshot.IsThisComputer, Converter={StaticResource InverseBool}}">
+                        <Button.Content>
+                            <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                        <Setter Property="Text" Value="Trust this device"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsTrusted}" Value="True"><Setter Property="Text" Value="Remove trust"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Button.Content>
+                    </Button>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button Style="{StaticResource ActionButton}" Content="Copy IP" Command="{Binding DataContext.CopyIpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                        <Button Grid.Column="2" Style="{StaticResource ActionButton}" Content="Copy MAC" Command="{Binding DataContext.CopyMacCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                    </Grid>
+                    <Button Style="{StaticResource ActionButton}" Content="Remove from history…" Margin="0"
+                            Command="{Binding DataContext.RemoveSelectedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

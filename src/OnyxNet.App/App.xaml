@@ -15,6 +15,9 @@
             <conv:FractionToStarConverter x:Key="FractionToStar"/>
             <conv:OneMinusFractionToStarConverter x:Key="OneMinusFractionToStar"/>
             <conv:CountToVisibilityConverter x:Key="NonZeroToVisible"/>
+            <conv:IntEqualsConverter x:Key="IntEquals"/>
+            <conv:IntEqualsToVisibilityConverter x:Key="IntEqualsToVisibility"/>
+            <conv:InverseBoolConverter x:Key="InverseBool"/>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         </ResourceDictionary>
     </Application.Resources>

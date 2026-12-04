@@ -5,6 +5,7 @@ namespace OnyxNet.Network.Native;
 /// <summary>P/Invoke declarations for iphlpapi.dll. Callers must check OperatingSystem.IsWindows().</summary>
 internal static partial class IpHlpApi
 {
+    public const int AF_UNSPEC = 0;
     public const int AF_INET = 2;
     public const int AF_INET6 = 23;
 
@@ -25,4 +26,11 @@ internal static partial class IpHlpApi
     [LibraryImport("iphlpapi.dll")]
     public static unsafe partial uint GetExtendedUdpTable(
         byte* pUdpTable, ref uint pdwSize, [MarshalAs(UnmanagedType.Bool)] bool bOrder, int ulAf, int tableClass, uint reserved);
+
+    /// <summary>Retrieves the IPv4 + IPv6 neighbor table (ARP cache and Neighbor Discovery cache). The memory must be released with FreeMibTable.</summary>
+    [LibraryImport("iphlpapi.dll")]
+    public static partial uint GetIpNetTable2(int family, out IntPtr table);
+
+    [LibraryImport("iphlpapi.dll")]
+    public static partial void FreeMibTable(IntPtr memory);
 }

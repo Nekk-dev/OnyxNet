@@ -61,8 +61,8 @@
                 <Border Style="{StaticResource Panel}" Margin="4,0">
                     <StackPanel>
                         <TextBlock Text="CONNECTED DEVICES" Style="{StaticResource StatLabel}"/>
-                        <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
-                        <TextBlock Text="Device discovery: Phase 3" Style="{StaticResource Secondary}"/>
+                        <TextBlock Text="{Binding ConnectedDevices}" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="{Binding ConnectedDevicesNote}" Style="{StaticResource Secondary}"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Panel}" Margin="4,0">
@@ -178,7 +178,7 @@
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                         <StackPanel>
                             <TextBlock Text="Recent activity" Style="{StaticResource SectionHeading}" FontSize="14"/>
-                            <TextBlock Text="Changes observed since ONYXNET started. Click an entry to open it." Style="{StaticResource Secondary}" Margin="0,2,0,12"/>
+                            <TextBlock Text="Connections, ports and devices observed since ONYXNET started. Click an entry to open it." Style="{StaticResource Secondary}" Margin="0,2,0,12"/>
                         </StackPanel>
                         <TextBlock Grid.Row="1" Text="No changes observed yet. New connections and listening ports will appear here."
                                    Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None"
