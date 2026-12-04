@@ -1,0 +1,225 @@
+<UserControl x:Class="OnyxNet.App.Views.ConnectionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="FilterBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style x:Key="FilterCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Padding" Value="12,7"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <Grid Margin="36,30,36,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid>
+                <StackPanel>
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource PageHeading}"/>
+                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                    <Button Command="{Binding RefreshNowCommand}" Content="Refresh" Margin="0,0,8,0"/>
+                    <Button Command="{Binding TogglePauseCommand}" MinWidth="110">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                                <Setter Property="Content" Value="Pause updates"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                        <Setter Property="Content" Value="Resume updates"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <Rectangle Grid.Row="1" Style="{StaticResource Divider}" Margin="0,18,0,16"/>
+
+            <!-- Filters -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.3*"/><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="0.8*"/>
+                    <ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.2*"/>
+                    <ColumnDefinition Width="1.2*"/><ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0" Style="{StaticResource FilterBox}" Text="{Binding ProcessText, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="Search by process name, PID or path"/>
+                <TextBox Grid.Column="1" Style="{StaticResource FilterBox}" Text="{Binding IpText, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="Search local or remote IP address"/>
+                <TextBox Grid.Column="2" Style="{StaticResource FilterBox}" Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="Search local or remote port"/>
+                <ComboBox Grid.Column="3" Style="{StaticResource FilterCombo}" ItemsSource="{Binding ProtocolOptions}"
+                          SelectedItem="{Binding SelectedProtocol}" DisplayMemberPath="Label"/>
+                <ComboBox Grid.Column="4" Style="{StaticResource FilterCombo}" ItemsSource="{Binding StateOptions}"
+                          SelectedItem="{Binding SelectedState}" DisplayMemberPath="Label"/>
+                <ComboBox Grid.Column="5" Style="{StaticResource FilterCombo}" ItemsSource="{Binding Applications}"
+                          SelectedItem="{Binding SelectedApplication}"/>
+                <ComboBox Grid.Column="6" Style="{StaticResource FilterCombo}" ItemsSource="{Binding ScopeOptions}"
+                          SelectedItem="{Binding SelectedScope}" DisplayMemberPath="Label"/>
+                <Button Grid.Column="7" Content="Clear" Command="{Binding ClearFiltersCommand}"/>
+            </Grid>
+            <TextBlock Grid.Row="2" VerticalAlignment="Bottom" Margin="0,0,0,-18" Style="{StaticResource Muted}"
+                       Text="Filters: process · IP · port · protocol · state · application · endpoint scope"/>
+
+            <StackPanel Grid.Row="3" Margin="0,30,0,0">
+                <Border Padding="14,10" Margin="0,0,0,10" BorderBrush="{StaticResource CriticalBrush}" BorderThickness="1" Background="{StaticResource PanelBrush}"
+                        Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}">
+                    <TextBlock Text="{Binding ErrorText, StringFormat='Connections could not be read: {0}'}" TextWrapping="Wrap" TextTrimming="None"/>
+                </Border>
+                <Border Padding="14,10" Margin="0,0,0,10" BorderBrush="{StaticResource WarningBrush}" BorderThickness="1" Background="{StaticResource PanelBrush}"
+                        Visibility="{Binding WarningText, Converter={StaticResource NullToCollapsed}}">
+                    <TextBlock Text="{Binding WarningText}" TextWrapping="Wrap" TextTrimming="None"/>
+                </Border>
+            </StackPanel>
+
+            <!-- Table -->
+            <Grid Grid.Row="4">
+                <DataGrid x:Name="Grid" ItemsSource="{Binding View}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Process" Binding="{Binding Process}" Width="150"/>
+                        <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="64"/>
+                        <DataGridTextColumn Header="Local IP" Binding="{Binding LocalIp}" Width="150"/>
+                        <DataGridTextColumn Header="Local Port" Binding="{Binding LocalPort}" Width="84"/>
+                        <DataGridTextColumn Header="Remote IP" Binding="{Binding RemoteIp}" Width="150"/>
+                        <DataGridTextColumn Header="Remote Port" Binding="{Binding RemotePort, TargetNullValue='—'}" Width="94"/>
+                        <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="84"/>
+                        <DataGridTextColumn Header="Connection State" Binding="{Binding State}" Width="120"/>
+                        <DataGridTextColumn Header="First Observed" Binding="{Binding FirstObservedText}" SortMemberPath="FirstObserved" Width="110"/>
+                        <DataGridTextColumn Header="Application Path" Binding="{Binding Path}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Loading / empty states -->
+                <TextBlock Text="Reading network connections…" Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding ShowNoMatches, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="No connections match your filters." Style="{StaticResource Secondary}" HorizontalAlignment="Center"/>
+                    <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+                </StackPanel>
+
+                <!-- Transient confirmation -->
+                <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="16,9" Background="#E6E6E6"
+                        Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}">
+                    <TextBlock Text="{Binding Toast}" Foreground="#0A0A0A" FontWeight="SemiBold"/>
+                </Border>
+            </Grid>
+
+            <TextBlock Grid.Row="5" Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="0,10,0,0"/>
+        </Grid>
+
+        <!-- Detail panel -->
+        <Border Grid.Column="1" Width="360" Background="{StaticResource SecondaryBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1,0,0,0" Visibility="{Binding Detail, Converter={StaticResource NullToCollapsed}}">
+            <Grid DataContext="{Binding Detail}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Margin="22,24,16,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Row.Process}" Style="{StaticResource SectionHeading}" FontSize="18"/>
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0">
+                            <Run Text="PID "/><Run Text="{Binding Row.Pid, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Row.Protocol, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                    <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="8,3" BorderThickness="0"
+                            Command="{Binding DataContext.CloseDetailCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            ToolTip="Close"/>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="22,0,16,0">
+                    <StackPanel>
+                        <TextBlock Text="EXECUTABLE PATH" Style="{StaticResource FieldLabel}" Margin="0,4,0,2"/>
+                        <TextBlock Text="{Binding Row.Path}" Style="{StaticResource FieldValue}"/>
+
+                        <TextBlock Text="DIGITAL SIGNATURE" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Signature}" Style="{StaticResource FieldValue}"/>
+
+                        <TextBlock Text="LOCAL ENDPOINT" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Style="{StaticResource FieldValue}"><Run Text="{Binding Row.LocalIp, Mode=OneWay}"/><Run Text=" : "/><Run Text="{Binding Row.LocalPort, Mode=OneWay}"/></TextBlock>
+
+                        <TextBlock Text="REMOTE ENDPOINT" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Style="{StaticResource FieldValue}" Visibility="{Binding HasRemote, Converter={StaticResource BoolToVisibility}}">
+                            <Run Text="{Binding Row.RemoteIp, Mode=OneWay}"/><Run Text=" : "/><Run Text="{Binding Row.RemotePort, Mode=OneWay}"/>
+                        </TextBlock>
+                        <TextBlock Text="None reported by Windows" Style="{StaticResource FieldValue}" Foreground="{StaticResource TextSecondaryBrush}"
+                                   Visibility="{Binding HasRemote, Converter={StaticResource InverseBoolToVisibility}}"/>
+
+                        <TextBlock Text="STATE" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Row.State}" Style="{StaticResource FieldValue}"/>
+
+                        <TextBlock Text="FIRST OBSERVED" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Row.FirstObserved, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" Style="{StaticResource FieldValue}"/>
+
+                        <TextBlock Text="TRAFFIC STATISTICS" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding TrafficStats}" Style="{StaticResource FieldValue}" Foreground="{StaticResource TextSecondaryBrush}"/>
+
+                        <TextBlock Text="REVERSE DNS" Style="{StaticResource FieldLabel}" Visibility="{Binding HasRemote, Converter={StaticResource BoolToVisibility}}"/>
+                        <StackPanel Visibility="{Binding HasRemote, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding ReverseDns}" Style="{StaticResource FieldValue}"/>
+                            <Button Content="Resolve" Command="{Binding ResolveDnsCommand}" HorizontalAlignment="Left" Margin="0,6,0,0" Padding="10,4"
+                                    ToolTip="Sends the remote IP to your DNS resolver. Only runs when you click."/>
+                        </StackPanel>
+
+                        <TextBlock Text="ENDPOINT METADATA" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding EndpointNote}" Style="{StaticResource FieldValue}" Margin="0,0,0,16"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="2" Margin="22,12,16,20">
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,0,0,14"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <Button Style="{StaticResource ActionButton}" Content="Copy IP" Command="{Binding CopyIpCommand}"/>
+                            <Button Style="{StaticResource ActionButton}" Content="Open process location" Command="{Binding OpenLocationCommand}" IsEnabled="{Binding CanOpenLocation}"/>
+                            <Button Style="{StaticResource ActionButton}" Content="Refresh information" Command="{Binding RefreshCommand}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Button Style="{StaticResource ActionButton}" Content="Copy details" Command="{Binding CopyDetailsCommand}"/>
+                            <Button Style="{StaticResource ActionButton}" Content="View process details" Command="{Binding ViewProcessCommand}"/>
+                            <Button Style="{StaticResource ActionButton}" Command="{Binding ToggleTrustedCommand}">
+                                <Button.Content>
+                                    <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                <Setter Property="Text" Value="Add to trusted"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsTrusted}" Value="True"><Setter Property="Text" Value="Remove from trusted"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Button.Content>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <Button Style="{StaticResource ActionButton}" Content="Create firewall rule…" Command="{Binding CreateFirewallRuleCommand}"
+                            Visibility="{Binding HasRemote, Converter={StaticResource BoolToVisibility}}" Margin="0,2,0,0"
+                            ToolTip="Blocks outbound traffic to this remote IP after you confirm. Requires administrator permission."/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

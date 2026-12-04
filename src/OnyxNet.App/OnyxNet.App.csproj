@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>OnyxNet</AssemblyName>
+    <RootNamespace>OnyxNet.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.*" />
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="11.0.1" />
+    <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OnyxNet.Core\OnyxNet.Core.csproj" />
+    <ProjectReference Include="..\OnyxNet.Network\OnyxNet.Network.csproj" />
+    <ProjectReference Include="..\OnyxNet.Storage\OnyxNet.Storage.csproj" />
+    <ProjectReference Include="..\OnyxNet.Security\OnyxNet.Security.csproj" />
+    <ProjectReference Include="..\OnyxNet.Traffic\OnyxNet.Traffic.csproj" />
+    <ProjectReference Include="..\OnyxNet.P2P\OnyxNet.P2P.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Assets\onyx-logo.svg" />
+  </ItemGroup>
+
+</Project>

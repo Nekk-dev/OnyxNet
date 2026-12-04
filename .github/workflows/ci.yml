@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+jobs:
+  build-and-test:
+    # WPF and the Windows networking APIs must be built (and, for the app itself, run) on Windows.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore
+        run: dotnet restore OnyxNet.slnx
+      - name: Build
+        run: dotnet build OnyxNet.slnx --configuration Release --no-restore
+      - name: Test
+        run: dotnet test OnyxNet.slnx --configuration Release --no-build --logger "trx;LogFileName=test-results.trx"
+      - name: Publish app (framework-dependent, win-x64)
+        run: dotnet publish src/OnyxNet.App/OnyxNet.App.csproj -c Release -r win-x64 --self-contained false -o publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onyxnet-win-x64
+          path: publish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: "**/test-results.trx"

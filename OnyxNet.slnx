@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OnyxNet.App/OnyxNet.App.csproj" />
+    <Project Path="src/OnyxNet.Core/OnyxNet.Core.csproj" />
+    <Project Path="src/OnyxNet.Network/OnyxNet.Network.csproj" />
+    <Project Path="src/OnyxNet.P2P/OnyxNet.P2P.csproj" />
+    <Project Path="src/OnyxNet.Security/OnyxNet.Security.csproj" />
+    <Project Path="src/OnyxNet.Storage/OnyxNet.Storage.csproj" />
+    <Project Path="src/OnyxNet.Traffic/OnyxNet.Traffic.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OnyxNet.Tests/OnyxNet.Tests.csproj" />
+  </Folder>
+</Solution>

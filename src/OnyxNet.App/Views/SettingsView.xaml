@@ -1,0 +1,127 @@
+<UserControl x:Class="OnyxNet.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="SettingName" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="NotAvailableTag" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+            <Setter Property="Text" Value="Not available in this version"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="36,30,36,28" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource PageHeading}"/>
+            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+            <Rectangle Style="{StaticResource Divider}" Margin="0,20,0,22"/>
+
+            <!-- Monitoring -->
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Monitoring" Style="{StaticResource SectionHeading}"/>
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Refresh interval" Style="{StaticResource SettingName}"/>
+                            <TextBlock Text="How often connection tables are read. Applies immediately and is remembered." Style="{StaticResource Secondary}"/>
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Intervals}" SelectedItem="{Binding SelectedInterval}" DisplayMemberPath="Label"/>
+                    </Grid>
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,14"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Monitoring modules, network adapters, connection history" Style="{StaticResource SettingName}"/>
+                        <TextBlock Grid.Column="1" Style="{StaticResource NotAvailableTag}"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Security -->
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Security" Style="{StaticResource SectionHeading}"/>
+                    <TextBlock Text="Trusted processes" Style="{StaticResource SettingName}" Margin="0,16,0,2"/>
+                    <TextBlock Text="Processes you trusted from the Connections page." Style="{StaticResource Secondary}"/>
+                    <TextBlock Text="No trusted processes yet." Style="{StaticResource Muted}" Margin="0,12,0,0"
+                               Visibility="{Binding HasTrusted, Converter={StaticResource InverseBoolToVisibility}}"/>
+                    <ItemsControl ItemsSource="{Binding TrustedProcesses}" Margin="0,10,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Key}" VerticalAlignment="Center" ToolTip="{Binding Key}"/>
+                                    <Button Grid.Column="1" Content="Remove" Padding="10,3" Margin="12,0,0,0"
+                                            Command="{Binding DataContext.RemoveTrustedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,14"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Alert sensitivity, trusted devices, notification preferences" Style="{StaticResource SettingName}"/>
+                        <TextBlock Grid.Column="1" Style="{StaticResource NotAvailableTag}"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Privacy -->
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Privacy" Style="{StaticResource SectionHeading}"/>
+                    <TextBlock Text="Local data storage" Style="{StaticResource SettingName}" Margin="0,16,0,2"/>
+                    <TextBlock Text="ONYXNET keeps all of its data on this computer. Nothing is sent anywhere, and packet contents are never read." Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None"/>
+                    <TextBlock Text="{Binding DataDirectory}" Style="{StaticResource Muted}" Margin="0,6,0,8"/>
+                    <Button Content="Open data folder" Command="{Binding OpenDataFolderCommand}" HorizontalAlignment="Left"/>
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,14"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Data retention, clear history, export history, Privacy Mode" Style="{StaticResource SettingName}"/>
+                            <TextBlock Text="History is not stored yet. These controls arrive together with the features that store it." Style="{StaticResource Secondary}"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Style="{StaticResource NotAvailableTag}"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- General / Appearance / Notifications -->
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="General, Appearance and Notifications" Style="{StaticResource SectionHeading}"/>
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Start with Windows, minimize to tray, language" Style="{StaticResource SettingName}"/>
+                            <TextBlock Text="Dark theme, UI density, chart and navigation preferences" Style="{StaticResource SettingName}" Margin="0,6,0,0"/>
+                            <TextBlock Text="New device, security, connection and port-change notifications" Style="{StaticResource SettingName}" Margin="0,6,0,0"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Style="{StaticResource NotAvailableTag}" VerticalAlignment="Top"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Advanced -->
+            <Border Style="{StaticResource Panel}">
+                <StackPanel>
+                    <TextBlock Text="Advanced" Style="{StaticResource SectionHeading}"/>
+                    <TextBlock Text="VERSION" Style="{StaticResource FieldLabel}" Margin="0,16,0,2"/>
+                    <TextBlock Text="{Binding VersionText}" Style="{StaticResource FieldValue}"/>
+                    <TextBlock Text="NETWORK ENGINE STATUS" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="{Binding EngineText}" Style="{StaticResource FieldValue}"/>
+                    <TextBlock Text="PRIVILEGE LEVEL" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="{Binding PrivilegeText}" Style="{StaticResource FieldValue}"/>
+                    <TextBlock Text="DATABASE" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="{Binding DatabasePath}" Style="{StaticResource FieldValue}"/>
+                    <TextBlock Text="LOGS" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="{Binding LogDirectory}" Style="{StaticResource FieldValue}"/>
+                    <Button Content="Open log folder" Command="{Binding OpenLogFolderCommand}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    <TextBlock Text="Database maintenance and debug mode are not available in this version." Style="{StaticResource Muted}" Margin="0,14,0,0"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
