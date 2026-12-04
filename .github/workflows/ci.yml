@@ -22,10 +22,16 @@ jobs:
         run: dotnet test OnyxNet.slnx --configuration Release --no-build --logger "trx;LogFileName=test-results.trx"
       - name: Publish app (framework-dependent, win-x64)
         run: dotnet publish src/OnyxNet.App/OnyxNet.App.csproj -c Release -r win-x64 --self-contained false -o publish
+      - name: Publish app (self-contained, win-x64, no .NET install needed)
+        run: dotnet publish src/OnyxNet.App/OnyxNet.App.csproj -c Release -r win-x64 --self-contained true -o publish-standalone
       - uses: actions/upload-artifact@v4
         with:
           name: onyxnet-win-x64
           path: publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onyxnet-win-x64-standalone
+          path: publish-standalone
       - uses: actions/upload-artifact@v4
         if: always()
         with:
