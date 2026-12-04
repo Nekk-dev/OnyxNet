@@ -5,6 +5,11 @@ public enum ActivityKind
     ConnectionEstablished,
     ListeningPortDetected,
     ProcessStartedNetworkActivity,
+    DeviceDiscovered,
+    DeviceAvailable,
+    DeviceDisappeared,
+    DeviceAddressChanged,
+    DeviceInfoChanged,
     EngineStateChanged,
 }
 
@@ -13,4 +18,5 @@ public sealed record ActivityEvent(
     DateTimeOffset Timestamp,
     ActivityKind Kind,
     string Description,
-    string? ConnectionKey = null);
+    string? ConnectionKey = null,
+    string? DeviceKey = null);

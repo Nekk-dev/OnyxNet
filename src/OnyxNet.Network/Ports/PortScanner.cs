@@ -1,0 +1,92 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using OnyxNet.Core.Common;
+using OnyxNet.Core.Interfaces;
+using OnyxNet.Core.Models;
+
+namespace OnyxNet.Network.Ports;
+
+/// <summary>
+/// TCP connect scanner for networks the user owns. It only completes the TCP handshake and closes the socket at once:
+/// no payload is sent, no banners are read. Targets must be private/local IPv4 addresses (enforced here, not only in the UI).
+/// </summary>
+public sealed class PortScanner : IPortScanner
+{
+    public const int MaxPorts = 100;
+    public const int MaxTotalAttempts = 60_000;
+    public const int MaxParallelLimit = 64;
+
+    public async Task<PortScanSummary> ScanAsync(
+        IReadOnlyList<IPAddress> hosts, IReadOnlyList<int> ports, TimeSpan connectTimeout, int maxParallel,
+        IProgress<PortScanProgress>? progress, CancellationToken ct)
+    {
+        if (hosts.Count == 0 || ports.Count == 0) throw new ArgumentException("Nothing to scan.");
+        if (hosts.Count > SubnetCalculator.MaxScanHosts) throw new ArgumentException($"At most {SubnetCalculator.MaxScanHosts} hosts per scan.");
+        if (ports.Count > MaxPorts) throw new ArgumentException($"At most {MaxPorts} ports per scan.");
+        if ((long)hosts.Count * ports.Count > MaxTotalAttempts) throw new ArgumentException("This scan is too large. Reduce the hosts or ports.");
+        var refused = hosts.FirstOrDefault(h => !SubnetCalculator.IsAllowedScanTarget(h));
+        if (refused is not null) throw new ArgumentException($"{refused} is not a private or local address and will not be scanned.");
+
+        var parallel = Math.Clamp(maxParallel, 1, MaxParallelLimit);
+        var timeout = connectTimeout < TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : connectTimeout;
+        var total = hosts.Count * ports.Count;
+        var hits = new System.Collections.Concurrent.ConcurrentBag<PortScanHit>();
+        var completed = 0;
+        var open = 0;
+        var sw = Stopwatch.StartNew();
+
+        // Host-major order so results for one host appear together and slow hosts do not starve the queue.
+        IEnumerable<(IPAddress Host, int Port)> Pairs() { foreach (var h in hosts) foreach (var p in ports) yield return (h, p); }
+
+        var cancelled = false;
+        try
+        {
+            await Parallel.ForEachAsync(Pairs(), new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct },
+                async (pair, token) =>
+                {
+                    if (await IsOpenAsync(pair.Host, pair.Port, timeout, token).ConfigureAwait(false))
+                    {
+                        hits.Add(new PortScanHit(pair.Host, pair.Port, WellKnownPorts.Lookup(pair.Port)));
+                        Interlocked.Increment(ref open);
+                    }
+                    var done = Interlocked.Increment(ref completed);
+                    if (done % 20 == 0 || done == total)
+                        progress?.Report(new PortScanProgress(done, total, Volatile.Read(ref open), pair.Host.ToString()));
+                }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            cancelled = true;
+        }
+
+        var ordered = hits.OrderBy(h => h.Host.GetAddressBytes(), ByteArrayComparer.Instance).ThenBy(h => h.Port).ToList();
+        return new PortScanSummary(ordered, hosts.Count, ports.Count, cancelled, sw.Elapsed);
+    }
+
+    private static async ValueTask<bool> IsOpenAsync(IPAddress host, int port, TimeSpan timeout, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeout);
+        using var client = new TcpClient(host.AddressFamily);
+        try
+        {
+            await client.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
+            return true; // handshake completed; the socket is closed by Dispose without sending anything
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return false; // timeout: filtered or no host
+        }
+        catch (SocketException)
+        {
+            return false; // refused, unreachable, host down
+        }
+    }
+
+    private sealed class ByteArrayComparer : IComparer<byte[]>
+    {
+        public static readonly ByteArrayComparer Instance = new();
+        public int Compare(byte[]? x, byte[]? y) => x.AsSpan().SequenceCompareTo(y);
+    }
+}

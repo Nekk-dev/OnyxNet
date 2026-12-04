@@ -1,0 +1,265 @@
+<UserControl x:Class="OnyxNet.App.Views.PortInspectorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="FilterBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Setter Property="Margin" Value="0,0,8,0"/></Style>
+        <Style x:Key="FilterCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"><Setter Property="Margin" Value="0,0,8,0"/></Style>
+        <Style x:Key="FormLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}"><Setter Property="Margin" Value="0,14,0,5"/></Style>
+    </UserControl.Resources>
+
+    <Grid Margin="36,30,36,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="{Binding Title}" Style="{StaticResource PageHeading}"/>
+            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,18,0,0">
+            <RadioButton Style="{StaticResource TabButton}" Content="Local Ports" GroupName="PortTabs"
+                         IsChecked="{Binding SelectedTab, Converter={StaticResource IntEquals}, ConverterParameter=0, Mode=TwoWay}"/>
+            <RadioButton Style="{StaticResource TabButton}" Content="LAN Port Scanner" GroupName="PortTabs"
+                         IsChecked="{Binding SelectedTab, Converter={StaticResource IntEquals}, ConverterParameter=1, Mode=TwoWay}"/>
+            <RadioButton Style="{StaticResource TabButton}" Content="Exposure Overview" GroupName="PortTabs"
+                         IsChecked="{Binding SelectedTab, Converter={StaticResource IntEquals}, ConverterParameter=2, Mode=TwoWay}"/>
+        </StackPanel>
+        <Rectangle Grid.Row="1" Style="{StaticResource Divider}" VerticalAlignment="Bottom"/>
+
+        <!-- A. Local ports -->
+        <Grid Grid.Row="2" Margin="0,16,0,0" DataContext="{Binding Local}"
+              Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=0}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="0.8*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.6*"/>
+                    <ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Style="{StaticResource FilterBox}" Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search by port number"/>
+                <TextBox Grid.Column="1" Style="{StaticResource FilterBox}" Text="{Binding ProcessText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search by process name, PID or path"/>
+                <ComboBox Grid.Column="2" Style="{StaticResource FilterCombo}" ItemsSource="{Binding KindOptions}" SelectedItem="{Binding SelectedKind}"/>
+                <ComboBox Grid.Column="3" Style="{StaticResource FilterCombo}" ItemsSource="{Binding ProtocolOptions}" SelectedItem="{Binding SelectedProtocol}"/>
+                <ComboBox Grid.Column="4" Style="{StaticResource FilterCombo}" ItemsSource="{Binding IpVersionOptions}" SelectedItem="{Binding SelectedIpVersion}"/>
+                <ComboBox Grid.Column="5" Style="{StaticResource FilterCombo}" ItemsSource="{Binding StateOptions}" SelectedItem="{Binding SelectedState}"/>
+                <Button Grid.Column="6" Content="Clear" Command="{Binding ClearFiltersCommand}"/>
+            </Grid>
+            <TextBlock Grid.Row="1" Margin="0,10,0,10" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None"
+                       Text="'Potentially reachable' only means the socket is bound to a network interface instead of loopback. Whether another device can actually connect depends on the Windows firewall, NAT and your router."/>
+            <Grid Grid.Row="2">
+                <DataGrid ItemsSource="{Binding View}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="70"/>
+                        <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="84"/>
+                        <DataGridTextColumn Header="Process" Binding="{Binding Process}" Width="140"/>
+                        <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="64"/>
+                        <DataGridTextColumn Header="Local Address" Binding="{Binding LocalAddress}" Width="150"/>
+                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="100"/>
+                        <DataGridTextColumn Header="Type" Binding="{Binding KindText}" Width="160"/>
+                        <DataGridTextColumn Header="Binding / Reachability" Binding="{Binding Reachability}" Width="230"/>
+                        <DataGridTextColumn Header="Executable Path" Binding="{Binding Path}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Text="Reading local ports…" Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>
+                <TextBlock Text="{Binding ErrorText, StringFormat='Ports could not be read: {0}'}" Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}"/>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding ShowNoMatches, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="No ports match your filters." Style="{StaticResource Secondary}" HorizontalAlignment="Center"/>
+                    <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Grid.Row="3" Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="0,10,0,0"/>
+        </Grid>
+
+        <!-- B. LAN port scanner -->
+        <Grid Grid.Row="2" Margin="0,8,0,0" DataContext="{Binding Scanner}"
+              Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=1}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="430"/>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,10,0">
+                    <TextBlock Text="Network adapter" Style="{StaticResource FormLabel}"/>
+                    <ComboBox ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}" DisplayMemberPath="Label" IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"/>
+                    <TextBlock Text="{Binding SubnetText}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,6,0,0"/>
+
+                    <TextBlock Text="Target (IP address, subnet or range)" Style="{StaticResource FormLabel}"/>
+                    <TextBox Text="{Binding TargetText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"
+                             ToolTip="Examples: 192.168.1.20 · 192.168.1.0/24 · 192.168.1.10-192.168.1.50"/>
+                    <Button Content="Use adapter subnet" Command="{Binding UseAdapterSubnetCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="10,4"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,6,0,0"
+                               Text="Only private ranges (10.x, 172.16-31.x, 192.168.x), loopback and link-local are accepted. Public addresses are refused. Up to 1,024 addresses per scan."/>
+
+                    <TextBlock Text="TCP ports" Style="{StaticResource FormLabel}"/>
+                    <TextBox Text="{Binding PortsText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="False" MinHeight="64"
+                             IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}" VerticalContentAlignment="Top"/>
+                    <Button Content="Reset to default ports" Command="{Binding ResetPortsCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="10,4"/>
+
+                    <TextBlock Text="Scan speed" Style="{StaticResource FormLabel}"/>
+                    <ComboBox ItemsSource="{Binding Speeds}" SelectedItem="{Binding SelectedSpeed}" DisplayMemberPath="Label" IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"/>
+
+                    <CheckBox IsChecked="{Binding IsAuthorized}" Margin="0,18,0,0" Foreground="{StaticResource TextPrimaryBrush}"
+                              Content="I own this network or am authorized to scan it." IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"/>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Style="{StaticResource PrimaryButton}" Content="Start scan" Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}" MinWidth="110"/>
+                        <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="8,0,0,0" MinWidth="80"
+                                Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding ErrorText}" Foreground="{StaticResource CriticalBrush}" TextWrapping="Wrap" TextTrimming="None" Margin="0,12,0,0"
+                               Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}"/>
+                    <StackPanel Margin="0,14,0,0" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}">
+                        <ProgressBar Value="{Binding ProgressValue}" Maximum="100" Height="4" Background="#1C1C1C" Foreground="#E6E6E6" BorderThickness="0"/>
+                        <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Secondary}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid Margin="0,0,0,10">
+                    <TextBlock Text="Results" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
+                    <Button Content="Export CSV…" Command="{Binding ExportCommand}" IsEnabled="{Binding CanExport}" HorizontalAlignment="Right"/>
+                </Grid>
+                <Grid Grid.Row="1">
+                    <DataGrid ItemsSource="{Binding Results}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Host" Binding="{Binding Host}" Width="170"/>
+                            <DataGridTextColumn Header="Open TCP Port" Binding="{Binding Port}" Width="120"/>
+                            <DataGridTextColumn Header="Typical service for this port" Binding="{Binding TypicalService, TargetNullValue='Unknown'}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="None" MaxWidth="360"
+                               Text="No results yet. Pick a network you own, confirm authorization and start a scan."
+                               Visibility="{Binding Results.Count, Converter={StaticResource NonZeroToVisible}, ConverterParameter=zero}"/>
+                </Grid>
+                <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                    <TextBlock Text="{Binding ResultText}" Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None"
+                               Visibility="{Binding ResultText, Converter={StaticResource NullToCollapsed}}"/>
+                    <TextBlock Text="The service name comes from the port number only. ONYXNET sends no data and reads no banners, so it cannot confirm what is really running." Style="{StaticResource Muted}"
+                               TextWrapping="Wrap" TextTrimming="None" Margin="0,4,0,0"/>
+                    <TextBlock Text="{Binding Toast}" Style="{StaticResource Secondary}" Margin="0,4,0,0" Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- C. Exposure overview -->
+        <ScrollViewer Grid.Row="2" Margin="0,16,0,0" VerticalScrollBarVisibility="Auto" DataContext="{Binding Exposure}"
+                      Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=2}">
+            <StackPanel Margin="0,0,10,12">
+                <Border Style="{StaticResource Panel}">
+                    <StackPanel>
+                        <TextBlock Text="Reachability depends on more than ONYXNET can see" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                        <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None" Margin="0,6,0,0"
+                                   Text="A service bound to a network interface can accept connections from other devices only if the Windows firewall allows it. From the internet it also needs your router or NAT to forward the port. This page shows what is bound and allowed on this computer. It does not prove anything is reachable from outside."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Local listening services" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                        <TextBlock Text="{Binding ListeningSummary}" Style="{StaticResource Secondary}" Margin="0,4,0,0"/>
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,2,0,10">
+                            <Run Text="{Binding PotentiallyReachableCount, Mode=OneWay}"/><Run Text=" bound to a network interface (potentially reachable) · "/><Run Text="{Binding LoopbackCount, Mode=OneWay}"/><Run Text=" local only (loopback)"/>
+                        </TextBlock>
+                        <DataGrid ItemsSource="{Binding ExposedServices}" MaxHeight="280">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="70"/>
+                                <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="84"/>
+                                <DataGridTextColumn Header="Process" Binding="{Binding Process}" Width="150"/>
+                                <DataGridTextColumn Header="Local Address" Binding="{Binding LocalAddress}" Width="140"/>
+                                <DataGridTextColumn Header="Potentially exposed" Binding="{Binding Reachability}" Width="260"/>
+                                <DataGridTextColumn Header="Typical service" Binding="{Binding TypicalService}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Windows Firewall (read only)" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                        <ItemsControl ItemsSource="{Binding FirewallProfiles}" Margin="0,8,0,0">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Margin="0,0,24,0">
+                                        <Run Text="{Binding Profile, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}"/><Run Text=": "/>
+                                        <Run>
+                                            <Run.Style>
+                                                <Style TargetType="Run">
+                                                    <Setter Property="Text" Value="Off"/>
+                                                    <Style.Triggers><DataTrigger Binding="{Binding Enabled}" Value="True"><Setter Property="Text" Value="On"/></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </Run.Style>
+                                        </Run>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding FirewallStatus}" Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None" Margin="0,8,0,10"/>
+                        <DataGrid ItemsSource="{Binding RelevantRules}" MaxHeight="260">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Rule" Binding="{Binding Name}" Width="260"/>
+                                <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="80"/>
+                                <DataGridTextColumn Header="Local ports" Binding="{Binding LocalPorts}" Width="150"/>
+                                <DataGridTextColumn Header="Profiles" Binding="{Binding Profiles}" Width="120"/>
+                                <DataGridTextColumn Header="Program" Binding="{Binding ProgramPath}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Button Content="Reload firewall rules" Command="{Binding LoadFirewallCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="10,4"
+                                IsEnabled="{Binding IsLoadingFirewall, Converter={StaticResource InverseBool}}"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Network interfaces and gateway" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,0" TextWrapping="Wrap" TextTrimming="None">
+                            <Run Text="Default gateway: "/><Run Text="{Binding GatewayText, Mode=OneWay}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,2,0,10" TextWrapping="Wrap" TextTrimming="None">
+                            <Run Text="DNS servers: "/><Run Text="{Binding DnsText, Mode=OneWay}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        </TextBlock>
+                        <DataGrid ItemsSource="{Binding Interfaces}" MaxHeight="260">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Adapter" Binding="{Binding Name}" Width="170"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="130"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="60"/>
+                                <DataGridTextColumn Header="Addresses" Binding="{Binding Addresses}" Width="*"/>
+                                <DataGridTextColumn Header="MAC" Binding="{Binding Mac}" Width="140"/>
+                                <DataGridTextColumn Header="Speed" Binding="{Binding Speed}" Width="90"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Public IP and external reachability" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                        <TextBlock Text="{Binding PublicIpText}" Margin="0,8,0,0" TextWrapping="Wrap" TextTrimming="None"/>
+                        <Button Content="Look up public IP…" Command="{Binding LookupPublicIpCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="10,4"
+                                IsEnabled="{Binding IsLookingUpIp, Converter={StaticResource InverseBool}}"/>
+                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,12,0,0"
+                                   Text="External reachability test: not available in this version. It would need an outside service to connect back to you, so it will only ever run after explicit confirmation and only against an endpoint you are authorized to test."/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

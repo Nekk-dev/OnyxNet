@@ -12,7 +12,7 @@ for individual actions that need it, after an explanation and explicit confirmat
 | --- | --- |
 | Phase 1 – Foundation (solution, design system, shell, navigation, status bar, DI, logging, SQLite) | Implemented |
 | Phase 2 – Connection engine (TCP/UDP, IPv4/IPv6, PID mapping, process details, Connections UI, filters, details) | Implemented |
-| Phase 3 – Port Inspector and Devices | Not started (pages show "Not available in this version") |
+| Phase 3 – Port Inspector and Devices (local ports, LAN scanner, exposure overview, device discovery and history) | Implemented, see below |
 | Phase 4 – Traffic Analytics | Not started |
 | Phase 5 – Security Center | Not started |
 | Phase 6 – Network Map and P2P Tracker | Not started |
@@ -25,10 +25,21 @@ for individual actions that need it, after an explanation and explicit confirmat
 * **Dashboard**: active connections, listening ports, connections over time, TCP/UDP split, connections per application and a recent-activity feed, all from live data. Statistics that need later phases are labelled "Unavailable".
 * **Settings**: refresh interval (persisted, applied live), trusted process list, data/log locations, engine and privilege status. Everything else is labelled "Not available in this version".
 
+### Phase 3 additions
+
+* **Port Inspector**: *Local Ports* (listening TCP, bound UDP, established connections, with a binding/reachability column and filters for protocol, IP version, port, process, state); *LAN Port Scanner* (adapter and subnet selection, private-range targets only, TCP connect checks, conservative defaults, progress, cancel, CSV export, explicit authorization checkbox); *Exposure Overview* (potentially exposed services, read-only firewall rules relevant to listening services, interfaces, gateway, DNS, public IP on request).
+* **Devices**: discovery from the Windows neighbor table (`GetIpNetTable2`, IPv4 ARP and IPv6 Neighbor Discovery), optional ICMP probe of the local subnet, device history in SQLite, events for new / available again / disappeared / IP changed, trust marks, remove history. Device types are only set with evidence (default gateway, this computer).
+* **Dashboard**: *Connected Devices* now shows real data, and device events appear in the activity feed.
+* Vendor names need the IEEE `oui.csv` placed in the data folder (not bundled); randomized (locally administered) MAC addresses are labeled instead of guessed.
+* `OnyxNet.exe --self-test` opens every page, saves screenshots and exits non-zero on failure. CI runs it on Windows.
+
 ### Honest limits
 
 * UDP: Windows reports only the *local* endpoint of a bound UDP socket. ONYXNET never shows a remote peer for UDP. Observed remote UDP endpoints will need ETW/WFP/optional packet capture (later phase).
 * "First Observed" is when ONYXNET first saw the connection, not the OS creation time. Connections that existed before the app started show the app's first reading.
+* The scanner is a TCP connect scan: closed and filtered ports look the same, no banners are read, and the service name is only the typical use of the port number.
+* Device discovery only lists what Windows has recently communicated with; the probe helps but cannot find devices that ignore ARP. Hostnames come from reverse DNS on your own network and are often missing.
+* The external reachability test is not implemented. Firewall rule reading uses COM and has not been run on Windows by the author.
 * Signature info reads the *embedded* Authenticode signature only. It does not verify the file hash and does not see catalog-signed files (most Windows system binaries).
 * Per-connection and per-process traffic counters are not collected yet.
 * The firewall rule action and the UI have been compiled but **not yet run on Windows** by the author of this change; see Verification.

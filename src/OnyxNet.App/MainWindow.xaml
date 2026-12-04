@@ -10,6 +10,8 @@
         <!-- ViewModel-first navigation: each page view model is rendered by its view. -->
         <DataTemplate DataType="{x:Type vm:DashboardViewModel}"><views:DashboardView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:ConnectionsViewModel}"><views:ConnectionsView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PortInspectorViewModel}"><views:PortInspectorView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DevicesViewModel}"><views:DevicesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:NotAvailablePageViewModel}"><views:NotAvailableView/></DataTemplate>
 

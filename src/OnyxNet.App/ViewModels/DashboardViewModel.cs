@@ -8,7 +8,7 @@ using OnyxNet.Core.Models;
 
 namespace OnyxNet.App.ViewModels;
 
-public sealed record ActivityItem(DateTimeOffset Timestamp, string Description, string? ConnectionKey)
+public sealed record ActivityItem(DateTimeOffset Timestamp, string Description, string? ConnectionKey, string? DeviceKey = null)
 {
     public string Time => Timestamp.ToString("HH:mm:ss");
 }
@@ -21,18 +21,23 @@ public sealed partial class DashboardViewModel : PageViewModelBase
     private const int MaxActivity = 100;
 
     private readonly IConnectionMonitor _monitor;
+    private readonly IDeviceMonitor _devices;
     private readonly IUiDispatcher _ui;
     private readonly INavigationService _navigation;
     private readonly Queue<double> _history = new();
 
-    public DashboardViewModel(IConnectionMonitor monitor, IUiDispatcher ui, INavigationService navigation)
+    public DashboardViewModel(IConnectionMonitor monitor, IDeviceMonitor devices, IUiDispatcher ui, INavigationService navigation)
     {
         _monitor = monitor;
+        _devices = devices;
         _ui = ui;
         _navigation = navigation;
         _monitor.SnapshotUpdated += (_, s) => _ui.Post(() => Apply(s));
         _monitor.ActivityRaised += (_, e) => _ui.Post(() => AddActivity(e));
+        _devices.ActivityRaised += (_, e) => _ui.Post(() => AddActivity(e));
+        _devices.DevicesUpdated += (_, _) => _ui.Post(ApplyDevices);
         if (_monitor.Latest is { } latest) Apply(latest);
+        ApplyDevices();
     }
 
     public override PageId Id => PageId.Dashboard;
@@ -50,6 +55,8 @@ public sealed partial class DashboardViewModel : PageViewModelBase
     [ObservableProperty] private IReadOnlyList<double>? _connectionHistory;
     [ObservableProperty] private double _tcpFraction;
     [ObservableProperty] private string _tcpUdpText = "No data yet";
+    [ObservableProperty] private string _connectedDevices = "…";
+    [ObservableProperty] private string _connectedDevicesNote = "Waiting for first reading";
     [ObservableProperty] private string? _errorText;
     [ObservableProperty] private string _lastUpdated = "";
 
@@ -93,9 +100,23 @@ public sealed partial class DashboardViewModel : PageViewModelBase
         LastUpdated = $"Updated {s.Timestamp:HH:mm:ss}";
     }
 
+    private void ApplyDevices()
+    {
+        if (!_devices.NeighborTableAvailable)
+        {
+            ConnectedDevices = "Unavailable";
+            ConnectedDevicesNote = "Neighbor table could not be read";
+            return;
+        }
+        var all = _devices.Devices;
+        var online = all.Count(d => d.Status == DeviceStatus.Online);
+        ConnectedDevices = online.ToString("N0");
+        ConnectedDevicesNote = $"Online now, incl. this computer · {all.Count(d => d.Status == DeviceStatus.Offline):N0} remembered offline";
+    }
+
     private void AddActivity(ActivityEvent e)
     {
-        Activity.Insert(0, new ActivityItem(e.Timestamp, e.Description, e.ConnectionKey));
+        Activity.Insert(0, new ActivityItem(e.Timestamp, e.Description, e.ConnectionKey, e.DeviceKey));
         while (Activity.Count > MaxActivity) Activity.RemoveAt(Activity.Count - 1);
     }
 
@@ -103,7 +124,7 @@ public sealed partial class DashboardViewModel : PageViewModelBase
     private void OpenActivity(ActivityItem? item)
     {
         if (item is null) return;
-        // Every activity currently comes from the connection engine, so its detail page is Connections.
-        _navigation.NavigateTo(PageId.Connections, item.ConnectionKey);
+        if (item.DeviceKey is not null) _navigation.NavigateTo(PageId.Devices, item.DeviceKey);
+        else _navigation.NavigateTo(PageId.Connections, item.ConnectionKey);
     }
 }

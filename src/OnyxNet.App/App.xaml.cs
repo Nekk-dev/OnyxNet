@@ -11,6 +11,8 @@ using OnyxNet.App.ViewModels;
 using OnyxNet.Core.Common;
 using OnyxNet.Core.Interfaces;
 using OnyxNet.Network.Connections;
+using OnyxNet.Network.Devices;
+using OnyxNet.Network.Ports;
 using OnyxNet.Network.Native;
 using OnyxNet.Network.Platform;
 using OnyxNet.Storage;
@@ -22,6 +24,9 @@ namespace OnyxNet.App;
 public partial class App : Application
 {
     private IHost? _host;
+    private bool _selfTest;
+    private readonly List<string> _selfTestLog = [];
+    private int _selfTestFailures;
 
     public static string AppVersion { get; } = ResolveVersion();
 
@@ -37,8 +42,20 @@ public partial class App : Application
                 outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}")
             .CreateLogger();
 
+        _selfTest = e.Args.Contains("--self-test", StringComparer.OrdinalIgnoreCase);
+
         DispatcherUnhandledException += (_, args) =>
         {
+            if (_selfTest)
+            {
+                // Automated check: never show a dialog, record the failure instead.
+                Log.Error(args.Exception, "Unhandled UI exception during self-test");
+                _selfTestLog.Add("FAIL unhandled exception: " + args.Exception);
+                _selfTestFailures++;
+                args.Handled = true;
+                return;
+            }
+
             // A bug in one view must not take the whole monitor down: log it, tell the user, keep running.
             Log.Error(args.Exception, "Unhandled UI exception");
             args.Handled = true;
@@ -67,6 +84,8 @@ public partial class App : Application
             MainWindow = window;
             window.Show();
             Log.Information("ONYXNET {Version} started ({Privilege})", AppVersion, _host.Services.GetRequiredService<IAppStatusService>().Privilege);
+
+            if (_selfTest) await RunSelfTestAsync(window);
         }
         catch (Exception ex)
         {
@@ -75,6 +94,68 @@ public partial class App : Application
                 "ONYXNET", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
+    }
+
+    /// <summary>
+    /// `OnyxNet.exe --self-test`: opens every page, waits for live data, saves a screenshot of each page and exits with
+    /// code 0 only if nothing failed. Used by CI so XAML and wiring errors that only appear at run time are caught.
+    /// </summary>
+    private async Task RunSelfTestAsync(Window window)
+    {
+        var dir = Path.Combine(AppPaths.DataDirectory, "selftest");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var nav = _host!.Services.GetRequiredService<INavigationService>();
+            var monitor = _host.Services.GetRequiredService<IConnectionMonitor>();
+
+            // Give the engines time to deliver a first reading.
+            for (var i = 0; i < 40 && monitor.Latest is null; i++) await Task.Delay(250);
+            _selfTestLog.Add(monitor.Latest is null ? "FAIL no connection snapshot received" : $"OK connection snapshot: {monitor.Latest.Entries.Count} entries");
+            if (monitor.Latest is null) _selfTestFailures++;
+
+            foreach (var page in Enum.GetValues<PageId>())
+            {
+                nav.NavigateTo(page);
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                window.UpdateLayout();
+                await Task.Delay(1200); // lets the fade-in finish and live data bind
+                window.UpdateLayout();
+
+                var main = (MainViewModel)window.DataContext;
+                var ok = main.CurrentPage?.Id == page && FindVisual<System.Windows.Controls.UserControl>(window) is not null;
+                _selfTestLog.Add($"{(ok ? "OK" : "FAIL")} page {page} -> {main.CurrentPage?.GetType().Name}");
+                if (!ok) _selfTestFailures++;
+
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    Math.Max(1, (int)window.ActualWidth), Math.Max(1, (int)window.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                rtb.Render(window);
+                var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                await using var fs = File.Create(Path.Combine(dir, $"{(int)page + 1:00}-{page}.png"));
+                enc.Save(fs);
+            }
+        }
+        catch (Exception ex)
+        {
+            _selfTestLog.Add("FAIL " + ex);
+            _selfTestFailures++;
+        }
+
+        _selfTestLog.Add(_selfTestFailures == 0 ? "SELF-TEST PASSED" : $"SELF-TEST FAILED ({_selfTestFailures})");
+        File.WriteAllLines(Path.Combine(dir, "selftest.log"), _selfTestLog);
+        Shutdown(_selfTestFailures == 0 ? 0 : 1);
+    }
+
+    private static T? FindVisual<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T t) return t;
+            if (FindVisual<T>(child) is { } found) return found;
+        }
+        return default;
     }
 
     protected override async void OnExit(ExitEventArgs e)
@@ -113,6 +194,18 @@ public partial class App : Application
         s.AddSingleton<IConnectionMonitor>(sp => sp.GetRequiredService<ConnectionMonitorService>());
         s.AddHostedService(sp => sp.GetRequiredService<ConnectionMonitorService>());
 
+        // Devices and ports
+        s.AddSingleton<INeighborTableReader, NeighborTableReader>();
+        s.AddSingleton<IAdapterProvider, AdapterProvider>();
+        s.AddSingleton<IVendorLookup>(sp => new VendorLookup(AppPaths.DataDirectory, sp.GetRequiredService<ILogger<VendorLookup>>()));
+        s.AddSingleton<IDeviceRepository, DeviceRepository>();
+        s.AddSingleton<DeviceMonitorService>();
+        s.AddSingleton<IDeviceMonitor>(sp => sp.GetRequiredService<DeviceMonitorService>());
+        s.AddHostedService(sp => sp.GetRequiredService<DeviceMonitorService>());
+        s.AddSingleton<IPortScanner, PortScanner>();
+        s.AddSingleton<IFirewallInspector, FirewallInspector>();
+        s.AddSingleton<IPublicIpLookup, PublicIpLookup>();
+
         // UI services
         s.AddSingleton<IUiDispatcher, UiDispatcher>();
         s.AddSingleton<IDialogService, DialogService>();
@@ -122,9 +215,16 @@ public partial class App : Application
         s.AddSingleton<DashboardViewModel>();
         s.AddSingleton<ConnectionsViewModel>();
         s.AddSingleton<SettingsViewModel>();
+        s.AddSingleton<LocalPortsViewModel>();
+        s.AddSingleton<ScannerViewModel>();
+        s.AddSingleton<ExposureViewModel>();
+        s.AddSingleton<PortInspectorViewModel>();
+        s.AddSingleton<DevicesViewModel>();
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DashboardViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<ConnectionsViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<SettingsViewModel>());
+        s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<PortInspectorViewModel>());
+        s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DevicesViewModel>());
         foreach (var page in NotAvailablePageViewModel.CreateAll())
             s.AddSingleton<PageViewModelBase>(page);
 
