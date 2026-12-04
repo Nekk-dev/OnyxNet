@@ -1,0 +1,226 @@
+<UserControl x:Class="OnyxNet.App.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnyxNet.App.Controls">
+    <UserControl.Resources>
+        <Style x:Key="StatLabel" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="30"/>
+            <Setter Property="FontWeight" Value="Light"/>
+            <Setter Property="Margin" Value="0,8,0,4"/>
+        </Style>
+        <Style x:Key="StatUnavailable" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Light"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Margin" Value="0,14,0,10"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="36,30,36,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource PageHeading}"/>
+                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+            </StackPanel>
+            <Rectangle Grid.Row="1" Style="{StaticResource Divider}" Margin="0,20,0,20"/>
+
+            <!-- Statistics -->
+            <UniformGrid Grid.Row="2" Rows="1" Columns="6">
+                <Border Style="{StaticResource Panel}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="ACTIVE CONNECTIONS" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="{Binding ActiveConnections}" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="{Binding ActiveConnectionsNote}" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="4,0">
+                    <StackPanel>
+                        <TextBlock Text="DOWNLOAD SPEED" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
+                        <TextBlock Text="Traffic engine: Phase 4" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="4,0">
+                    <StackPanel>
+                        <TextBlock Text="UPLOAD SPEED" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
+                        <TextBlock Text="Traffic engine: Phase 4" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="4,0">
+                    <StackPanel>
+                        <TextBlock Text="CONNECTED DEVICES" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
+                        <TextBlock Text="Device discovery: Phase 3" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="4,0">
+                    <StackPanel>
+                        <TextBlock Text="LISTENING PORTS" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="{Binding ListeningPorts}" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="{Binding ListeningPortsNote}" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="8,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="SECURITY ALERTS" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
+                        <TextBlock Text="Security Center: Phase 5" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <Border Grid.Row="3" Margin="0,12,0,0" Padding="14,10" BorderBrush="{StaticResource CriticalBrush}" BorderThickness="1"
+                    Background="{StaticResource PanelBrush}" Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Text="{Binding ErrorText, StringFormat='Network data could not be read: {0}'}" TextWrapping="Wrap" TextTrimming="None"/>
+            </Border>
+
+            <!-- Charts and activity -->
+            <Grid Grid.Row="4" Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Border Style="{StaticResource Panel}" Margin="0,0,8,16" Height="210">
+                    <Grid>
+                        <TextBlock Text="Download speed over time" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                        <TextBlock Text="Not available in this version. Adapter throughput arrives in Phase 4." Style="{StaticResource Secondary}"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"/>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource Panel}" Margin="8,0,8,16" Height="210">
+                    <Grid>
+                        <TextBlock Text="Upload speed over time" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                        <TextBlock Text="Not available in this version. Adapter throughput arrives in Phase 4." Style="{StaticResource Secondary}"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"/>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Panel}" Margin="8,0,0,16" Height="210">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Active connections over time" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                            <TextBlock Text="{Binding LastUpdated}" Style="{StaticResource Muted}" Margin="10,3,0,0"/>
+                        </StackPanel>
+                        <controls:SparklineChart Grid.Row="1" Margin="0,10,0,0" Values="{Binding ConnectionHistory}" EmptyText="Collecting data…"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Style="{StaticResource Panel}" Margin="0,0,8,0" Height="320">
+                    <StackPanel>
+                        <TextBlock Text="TCP versus UDP" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                        <TextBlock Text="Share of TCP sockets and bound UDP endpoints" Style="{StaticResource Secondary}" Margin="0,2,0,22"/>
+                        <Grid Height="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{Binding TcpFraction, Converter={StaticResource FractionToStar}}"/>
+                                <ColumnDefinition Width="{Binding TcpFraction, Converter={StaticResource OneMinusFractionToStar}}"/>
+                            </Grid.ColumnDefinitions>
+                            <Rectangle Fill="#E6E6E6"/>
+                            <Rectangle Grid.Column="1" Fill="#4A4A4A"/>
+                        </Grid>
+                        <TextBlock Text="{Binding TcpUdpText}" Style="{StaticResource Secondary}" Margin="0,10,0,0"/>
+                        <TextBlock Margin="0,18,0,0" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None"
+                                   Text="These are socket counts, not traffic volume. UDP entries are local endpoints; Windows does not report their remote peers."/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Panel}" Margin="8,0,8,0" Height="320">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Connections by application" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                            <TextBlock Text="Established TCP connections per process. Bandwidth per application: Phase 4." Style="{StaticResource Secondary}" Margin="0,2,0,14"/>
+                        </StackPanel>
+                        <ItemsControl Grid.Row="1" ItemsSource="{Binding TopApplications}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,9">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="120"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="34"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                                        <Grid Grid.Column="1" Height="6" Margin="8,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="{Binding Fraction, Converter={StaticResource FractionToStar}}"/>
+                                                <ColumnDefinition Width="{Binding Fraction, Converter={StaticResource OneMinusFractionToStar}}"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Rectangle Fill="#C8C8C8"/>
+                                        </Grid>
+                                        <TextBlock Grid.Column="2" Text="{Binding Count}" HorizontalAlignment="Right" Style="{StaticResource Secondary}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Panel}" Margin="8,0,0,0" Height="320">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Recent activity" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                            <TextBlock Text="Changes observed since ONYXNET started. Click an entry to open it." Style="{StaticResource Secondary}" Margin="0,2,0,12"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Text="No changes observed yet. New connections and listening ports will appear here."
+                                   Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None"
+                                   Visibility="{Binding Activity.Count, Converter={StaticResource NonZeroToVisible}, ConverterParameter=zero}"/>
+                        <ListBox Grid.Row="1" ItemsSource="{Binding Activity}" Background="Transparent" BorderThickness="0"
+                                 HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 Visibility="{Binding Activity.Count, Converter={StaticResource NonZeroToVisible}}">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="0,6"/>
+                                    <Setter Property="Cursor" Value="Hand"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}" BorderBrush="#171717" BorderThickness="0,0,0,1">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnActivityClicked"/>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="62"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Time}" Style="{StaticResource Muted}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Description}" TextWrapping="Wrap" TextTrimming="None" ToolTip="{Binding Description}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>
