@@ -20,7 +20,7 @@ public interface IDnsTransport
     Task<double?> QueryAsync(IPAddress server, byte[] query, ushort id, int timeoutMs, CancellationToken ct);
 }
 
-public sealed class SystemPinger : IPinger
+public sealed class SystemPinger : IPinger, IMtuPinger
 {
     private static readonly byte[] Payload = new byte[32];
 
@@ -33,6 +33,22 @@ public sealed class SystemPinger : IPinger
             return reply.Status == IPStatus.Success ? Math.Max(0.01, reply.RoundtripTime) : null;
         }
         catch (Exception ex) when (ex is PingException or SocketException or InvalidOperationException) { return null; }
+    }
+
+    public async Task<DontFragmentResult> PingAsync(IPAddress address, int payloadBytes, int timeoutMs, CancellationToken ct)
+    {
+        try
+        {
+            using var ping = new Ping();
+            var reply = await ping.SendPingAsync(address, TimeSpan.FromMilliseconds(timeoutMs), new byte[payloadBytes], new PingOptions(64, true), ct).ConfigureAwait(false);
+            return reply.Status switch
+            {
+                IPStatus.Success => DontFragmentResult.Reply,
+                IPStatus.PacketTooBig => DontFragmentResult.TooBig,
+                _ => DontFragmentResult.NoReply,
+            };
+        }
+        catch (Exception ex) when (ex is PingException or SocketException or InvalidOperationException) { return DontFragmentResult.NoReply; }
     }
 }
 

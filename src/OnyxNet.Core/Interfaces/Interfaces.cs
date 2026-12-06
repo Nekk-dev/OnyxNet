@@ -307,8 +307,27 @@ public interface IMachineRegistry
     IReadOnlyList<string> GetSubKeyNames(string path);
 }
 
+/// <summary>Tests that keep the line busy or probe the path. They contact external servers, so callers ask the user first.</summary>
+public interface INetworkLoadTest
+{
+    /// <summary>Addresses and hosts that a bufferbloat run contacts (shown to the user before it starts).</summary>
+    IReadOnlyList<string> Contacts { get; }
+    Task<BufferbloatReport> RunBufferbloatAsync(IProgress<string>? progress, CancellationToken ct);
+    Task<MtuResult> RunMtuAsync(CancellationToken ct);
+}
+
 public interface INetworkTweaks
 {
+    // Snapshots: every setting ONYXNET can change, read before a change. Stored locally; exportable as a file.
+    Task<IReadOnlyList<SettingsSnapshot>> ListSnapshotsAsync(CancellationToken ct = default);
+    Task<SettingsSnapshot> CreateSnapshotAsync(string label, CancellationToken ct = default);
+    /// <summary>Puts every setting in the snapshot back (needs administrator rights).</summary>
+    Task<TweakResult> RestoreSnapshotAsync(SettingsSnapshot snapshot, CancellationToken ct = default);
+    /// <summary>Asks Windows to create a System Restore point. Fails with Windows' own reason when System Protection is off.</summary>
+    Task<TweakResult> CreateRestorePointAsync(CancellationToken ct = default);
+    /// <summary>Restarts the active network adapter (the connection drops for a few seconds). Needs administrator rights.</summary>
+    Task<TweakResult> RestartAdapterAsync(CancellationToken ct = default);
+
     bool CanChangeSystem { get; }
     string? ActiveAdapterName { get; }
     Task<IReadOnlyList<TweakInfo>> ReadAsync(CancellationToken ct = default);

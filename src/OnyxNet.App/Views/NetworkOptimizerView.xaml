@@ -104,6 +104,48 @@
                 </StackPanel>
             </Border>
 
+            <!-- 1b. Latency under load and packet size -->
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Padding="18,16">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Latency under load (bufferbloat) and packet size" Style="{StaticResource SectionHeading}"/>
+                            <TextBlock Style="{StaticResource BodyText}" Margin="0,4,12,0"
+                                       Text="Lag and loss that appear only while the connection is busy are usually caused by queues in the modem or router, not by this PC. This test fills the line for about 20 seconds and shows how much the delay grows. The packet-size check finds the largest packet that passes without being split."/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                            <Button Content="Test under load…" Command="{Binding RunLoadTestCommand}"/>
+                            <Button Content="Check packet size…" Command="{Binding RunMtuCommand}" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding TestProgress}" Style="{StaticResource Muted}" Margin="0,10,0,0" Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}"/>
+                    <StackPanel Visibility="{Binding HasLoadResults, Converter={StaticResource BoolToVisibility}}" Margin="0,12,0,0">
+                        <TextBlock Text="{Binding LoadGrade}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <DataGrid ItemsSource="{Binding LoadRows}" IsHitTestVisible="False" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Phase" Binding="{Binding Phase}" Width="*"/>
+                                <DataGridTextColumn Header="Replies" Binding="{Binding Replies}" Width="80"/>
+                                <DataGridTextColumn Header="Average delay" Binding="{Binding Average}" Width="110"/>
+                                <DataGridTextColumn Header="Worst" Binding="{Binding Worst}" Width="90"/>
+                                <DataGridTemplateColumn Header="Loss" Width="70">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Loss}" Style="{StaticResource LossCell}"/></DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Speed during test" Binding="{Binding Speed}" Width="130"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <ItemsControl ItemsSource="{Binding LoadFindings}" Margin="0,10,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,6"/></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <TextBlock Text="{Binding MtuText}" Style="{StaticResource BodyText}" Margin="0,10,0,0" Visibility="{Binding MtuText, Converter={StaticResource NullToCollapsed}}"/>
+                </StackPanel>
+            </Border>
+
             <!-- 2. Change -->
             <Grid Margin="0,4,0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -122,6 +164,15 @@
                                Text="Permission required: changing network settings needs administrator rights. You can still read the current values and run the test."/>
                     <Button Grid.Column="1" Content="Restart as administrator…" Command="{Binding RestartAsAdministratorCommand}" Margin="12,0,0,0"
                             Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"/>
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="16,12" Visibility="{Binding NeedsAdapterRestart, Converter={StaticResource BoolToVisibility}}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource BodyText}" VerticalAlignment="Center"
+                               Text="Some changed adapter settings only take effect after the adapter restarts. Restarting drops the connection for a few seconds."/>
+                    <Button Grid.Column="1" Content="Restart adapter…" Command="{Binding RestartAdapterCommand}" Margin="12,0,0,0"/>
                 </Grid>
             </Border>
 
@@ -166,6 +217,36 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <TextBlock Text="{Binding UnavailableText}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,0,0,12"
+                       Visibility="{Binding UnavailableText, Converter={StaticResource NullToCollapsed}}"/>
+
+            <!-- 3. Backup -->
+            <TextBlock Text="3  ·  Backup and restore" Style="{StaticResource SectionHeading}" Margin="0,12,0,0"/>
+            <Border Style="{StaticResource Panel}" Margin="0,8,0,16" Padding="18,16">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="Before every change ONYXNET saves a snapshot of all the settings it can change. You can restore a snapshot, export it as a file (and import it later, even after reinstalling Windows on the same adapter), or ask Windows for a System Restore point as a second safety net."/>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="Save snapshot now" Command="{Binding SaveSnapshotCommand}" Margin="0,0,8,0"/>
+                        <Button Content="Restore selected…" Command="{Binding RestoreSnapshotCommand}" Margin="0,0,8,0"/>
+                        <Button Content="Export selected…" Command="{Binding ExportSnapshotCommand}" Margin="0,0,8,0"/>
+                        <Button Content="Import from file…" Command="{Binding ImportSnapshotCommand}" Margin="0,0,8,0"/>
+                        <Button Content="Create restore point…" Command="{Binding CreateRestorePointCommand}"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding Snapshots}" SelectedItem="{Binding SelectedSnapshot, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False"
+                              HeadersVisibility="Column" Margin="0,12,0,0" MaxHeight="220">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Snapshot" Binding="{Binding Label}" Width="2*"/>
+                            <DataGridTextColumn Header="Taken" Binding="{Binding When}" Width="150"/>
+                            <DataGridTextColumn Header="Adapter" Binding="{Binding Adapter}" Width="*"/>
+                            <DataGridTextColumn Header="Contents" Binding="{Binding Count}" Width="110"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,8,0,0"
+                               Text="ONYXNET keeps the last 10 snapshots in its local database. Snapshots are per adapter: one taken on a different adapter is refused."/>
+                </StackPanel>
+            </Border>
 
             <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,8,0,0"
                        Text="What no setting on this computer can fix: loss on your provider's side, a congested route to a game server, or a weak Wi-Fi signal. The test above tells you which of these you have."/>

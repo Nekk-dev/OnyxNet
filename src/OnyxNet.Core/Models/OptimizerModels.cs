@@ -57,3 +57,27 @@ public sealed record CommandResult(int ExitCode, string Output, string Error)
 {
     public bool Ok => ExitCode == 0;
 }
+
+/// <summary>The original state of every setting ONYXNET can change, for the active adapter, at one moment. Values are kept as text; null means "no value was set".</summary>
+public sealed record SettingsSnapshot(
+    string Id,
+    DateTimeOffset At,
+    string Label,
+    string AdapterId,
+    string AdapterName,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string?>> Tweaks);
+
+public sealed record LoadPhaseResult(
+    string Name, int Sent, int Received, double? AvgMs, double? MaxMs, double LossPercent, double? ThroughputMbps, string? Error);
+
+/// <summary>Latency of the same target while idle and while the line is kept busy (download, then upload).</summary>
+public sealed record BufferbloatReport(
+    DateTimeOffset At,
+    string Target,
+    LoadPhaseResult Idle,
+    LoadPhaseResult Download,
+    LoadPhaseResult Upload,
+    string Grade,
+    IReadOnlyList<string> Findings);
+
+public sealed record MtuResult(int? PathMtu, string? Error, IReadOnlyList<string> Notes);

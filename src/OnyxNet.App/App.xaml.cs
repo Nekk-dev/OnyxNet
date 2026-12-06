@@ -278,6 +278,8 @@ public partial class App : Application
 
         await RoundTripAsync("nagle", null);
         await RoundTripAsync("nicpower", null);
+        // Adapter driver settings are changed with -NoRestart, so the runner's connection is not interrupted.
+        foreach (var id in new[] { "ifmod", "eee", "rss", "rxbuf" }) await RoundTripAsync(id, null);
         await RoundTripAsync("dns", "cloudflare", () => Task.FromResult(DnsState()));
 
         // TCP auto-tuning: put it into a restricted state through PowerShell first so the tweak has something to repair, then leave it as found.
@@ -301,9 +303,54 @@ public partial class App : Application
         }
         else _selfTestLog.Add($"SKIP optimizer TCP auto-tuning round trip: level is '{original}'");
 
+        await SelfTestBackupAndLoadAsync(tweaks, adapters);
+
         var flush = await tweaks.ApplyAsync("flushdns", null);
         _selfTestLog.Add($"{(flush.Success ? "OK" : "FAIL")} optimizer flush DNS cache: {flush.Message}");
         if (!flush.Success) _selfTestFailures++;
+    }
+
+    /// <summary>Snapshot, export/import and restore with real Windows; restore point; the load test against the real server.</summary>
+    private async Task SelfTestBackupAndLoadAsync(INetworkTweaks tweaks, IAdapterProvider adapters)
+    {
+        string Dns() => string.Join(",", adapters.GetAdapters().Where(a => a.IsUp && a.Gateways.Count > 0).SelectMany(a => a.DnsServers).OrderBy(x => x));
+        try
+        {
+            var before = Dns();
+            var snap = await tweaks.CreateSnapshotAsync("Self-test snapshot");
+            var file = OnyxNet.Core.Common.SnapshotFile.Serialize(snap);
+            var parsed = OnyxNet.Core.Common.SnapshotFile.TryParse(file, out var parseError);
+            var restored = parsed is null ? new OnyxNet.Core.Models.TweakResult(false, "import failed: " + parseError) : await tweaks.RestoreSnapshotAsync(parsed);
+            var ok = parsed is not null && restored.Success && Dns() == before;
+            _selfTestLog.Add($"{(ok ? "OK" : "FAIL")} optimizer snapshot: {snap.Tweaks.Count} setting(s) ({string.Join(",", snap.Tweaks.Keys)}), exported {file.Length:N0} chars, imported, restored={restored.Success}, DNS unchanged={Dns() == before}");
+            if (!ok) { _selfTestLog.Add("  " + restored.Message); _selfTestFailures++; }
+        }
+        catch (Exception ex)
+        {
+            _selfTestLog.Add("FAIL optimizer snapshot: " + ex.Message);
+            _selfTestFailures++;
+        }
+
+        var rp = await tweaks.CreateRestorePointAsync();
+        _selfTestLog.Add($"{(rp.Success ? "OK" : "WARN")} optimizer restore point: {rp.Message}");
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            var load = _host!.Services.GetRequiredService<INetworkLoadTest>();
+            var r = await load.RunBufferbloatAsync(null, cts.Token);
+            foreach (var p in new[] { r.Idle, r.Download, r.Upload })
+                _selfTestLog.Add($"INFO optimizer load {p.Name}: {p.Received}/{p.Sent} replies, avg {(p.AvgMs.HasValue ? p.AvgMs.Value.ToString("0.0") + " ms" : "none")}, speed {(p.ThroughputMbps.HasValue ? p.ThroughputMbps.Value.ToString("0.0") + " Mbit/s" : "none")}{(p.Error is null ? "" : ", error " + p.Error)}");
+            var moved = r.Download.ThroughputMbps is > 0 && r.Upload.ThroughputMbps is > 0;
+            _selfTestLog.Add($"{(moved ? "OK" : "WARN")} optimizer load test: grade {r.Grade}; download {r.Download.ThroughputMbps:0.0} Mbit/s, upload {r.Upload.ThroughputMbps:0.0} Mbit/s");
+            var mtu = await load.RunMtuAsync(cts.Token);
+            _selfTestLog.Add($"INFO optimizer path MTU: {(mtu.PathMtu is { } m ? m + " bytes" : mtu.Error)}");
+        }
+        catch (Exception ex)
+        {
+            _selfTestLog.Add("FAIL optimizer load test: " + ex.Message);
+            _selfTestFailures++;
+        }
     }
 
     /// <summary>Checks that the security engine ran and, when elevated (as on CI runners), that per-application traffic really sees this process' own download.</summary>
@@ -478,6 +525,7 @@ public partial class App : Application
 
         // Network optimizer: measuring is separate from changing; changes need administrator rights and keep a backup of the original value.
         s.AddSingleton<INetworkDiagnostics, NetworkDiagnostics>();
+        s.AddSingleton<INetworkLoadTest, NetworkLoadTest>();
         s.AddSingleton<ISystemCommandRunner, WindowsPowerShellRunner>();
         s.AddSingleton<IMachineRegistry, WindowsMachineRegistry>();
         s.AddSingleton<INetworkTweaks>(sp => new NetworkTweakService(

@@ -25,7 +25,7 @@ Everything is stored locally in SQLite under `%LOCALAPPDATA%\ONYX\OnyxNet\` and 
 
 ## What leaves the computer
 
-Nothing automatically. Network requests happen only on explicit action: the Network Optimizer test (pings to your router, 1.1.1.1 and 8.8.8.8, and DNS queries for www.example.com to your DNS server and to Cloudflare, Google and Quad9; the dialog lists them first and the public servers see this computer's public IP address, as with any website), reverse DNS of one address, the public-IP lookup in the exposure overview (the page names the service before you confirm), and the port scans you start.
+Nothing automatically. Network requests happen only on explicit action: the Network Optimizer test (pings to your router, 1.1.1.1 and 8.8.8.8, and DNS queries for www.example.com to your DNS server and to Cloudflare, Google and Quad9; the dialog lists them first and the public servers see this computer's public IP address, as with any website), the latency-under-load test (about 8 seconds of test data downloaded from and uploaded to speed.cloudflare.com, plus pings to 1.1.1.1; the dialog names both first), the packet-size check (pings to 1.1.1.1), reverse DNS of one address, the public-IP lookup in the exposure overview (the page names the service before you confirm), and the port scans you start.
 
 ## Scanning
 
@@ -33,7 +33,7 @@ The LAN port scanner is a TCP connect scan limited to what you may scan. You con
 
 ## What ONYXNET will not do
 
-* Block connections, kill processes, or change the firewall, DNS, adapters or routing on its own. The only exceptions are the firewall rule and the Network Optimizer tweaks, each applied only after your explicit confirmation, with administrator rights, and (for the tweaks) with the original value saved so it can be restored. The Network Optimizer never includes placebo "booster" tweaks.
+* Block connections, kill processes, or change the firewall, DNS, adapters or routing on its own. The only exceptions are the firewall rule and the Network Optimizer tweaks, each applied only after your explicit confirmation, with administrator rights, and (for the tweaks) with a snapshot and the original value saved so it can be restored. Snapshots contain only setting names and values and the adapter's name and id, and stay in the local database unless you export one; an imported file is validated before any value is written. The Network Optimizer never includes placebo "booster" tweaks.
 * Identify people behind an address, look up owners of addresses, geolocate addresses, or look past a relay or VPN.
 * Invent data: where Windows gives no information (for example the remote peer of a UDP socket without administrator rights), the page says "Unavailable" or "Permission required".
 
