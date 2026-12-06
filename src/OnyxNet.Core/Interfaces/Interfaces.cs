@@ -179,6 +179,8 @@ public interface ITrafficRepository
 public interface INetworkByteSource : IDisposable
 {
     event Action<NetworkBytes>? BytesTransferred;
+    /// <summary>Remote endpoint of each send/receive. Raised for the same events as <see cref="BytesTransferred"/>.</summary>
+    event Action<NetworkFlow>? FlowObserved;
     void Start();
 }
 
@@ -188,6 +190,8 @@ public interface IProcessTrafficMonitor
     string? Detail { get; }
     IReadOnlyList<ProcessTraffic> Current { get; }
     event EventHandler? Updated;
+    /// <summary>Raised on the trace thread for every observed send/receive while the trace runs. Handlers must be fast.</summary>
+    event Action<NetworkFlow>? FlowObserved;
     Task FlushAsync(CancellationToken ct = default);
 }
 
@@ -209,9 +213,73 @@ public interface ISecurityMonitor
     DateTimeOffset? LastEvaluated { get; }
     IReadOnlyList<SecurityRuleInfo> Rules { get; }
     event EventHandler? AlertsChanged;
+    /// <summary>Alerts below this risk are not raised (alert sensitivity). Low shows everything.</summary>
+    RiskLevel MinimumRisk { get; }
+    Task SetMinimumRiskAsync(RiskLevel level);
     Task SetStatusAsync(string alertKey, AlertStatus status);
     /// <summary>Adds the process to the trusted list; its connections stop raising process-based alerts.</summary>
     Task TrustProcessAsync(string trustKey, string? note);
     Task RefreshFirewallAsync(CancellationToken ct = default);
     Task ClearHistoryAsync();
+}
+
+public interface IGameSessionRepository
+{
+    Task<long> InsertAsync(P2PSession session, CancellationToken ct = default);
+    Task UpdateAsync(P2PSession session, IReadOnlyList<StoredEndpoint> endpoints, CancellationToken ct = default);
+    Task<IReadOnlyList<P2PSession>> LoadAsync(int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<StoredEndpoint>> LoadEndpointsAsync(long sessionId, CancellationToken ct = default);
+    Task DeleteAsync(long id, CancellationToken ct = default);
+    Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct = default);
+    Task ClearAsync(CancellationToken ct = default);
+}
+
+public interface IRunningProcessLister
+{
+    /// <summary>Process ids that currently run an executable with this name (without ".exe").</summary>
+    IReadOnlyList<int> FindByName(string processName);
+}
+
+public interface IP2PTracker
+{
+    P2PTrackerState State { get; }
+    P2PTarget? Target { get; }
+    DateTimeOffset? StartedAt { get; }
+    IReadOnlyList<P2PEndpoint> Endpoints { get; }
+    /// <summary>True when the kernel network trace delivers UDP peers and byte counts.</summary>
+    bool NetworkTraceAvailable { get; }
+    string? Notice { get; }
+    int OpenUdpSockets { get; }
+    bool TargetRunning { get; }
+    event EventHandler? Updated;
+    IReadOnlyList<RunningProgram> GetRunningPrograms();
+    void Start(P2PTarget target);
+    /// <summary>Ends the current session, saves it and returns it (null when nothing was tracked).</summary>
+    Task<P2PSession?> StopAsync();
+}
+
+/// <summary>Privacy Mode: hides the host part of remote addresses on the P2P Tracker and Network Map. Display only.</summary>
+public interface IPrivacySettings
+{
+    bool MaskAddresses { get; }
+    string Address(string address);
+    event EventHandler? Changed;
+    Task SetMaskAddressesAsync(bool value);
+}
+
+public interface IDatabaseMaintenance
+{
+    long SizeBytes { get; }
+    /// <summary>Rewrites the database file without the free space left by deleted rows (SQLite VACUUM).</summary>
+    Task<(long Before, long After)> CompactAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// Traffic by protocol and by remote address since ONYXNET started, built from the network trace. Kept in memory only and
+/// never written to disk, because it would amount to a browsing log of the whole computer.
+/// </summary>
+public interface IFlowSummary
+{
+    FlowSummarySnapshot Snapshot(int top);
+    void Reset();
 }

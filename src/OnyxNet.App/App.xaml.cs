@@ -10,6 +10,7 @@ using OnyxNet.App.Services;
 using OnyxNet.App.ViewModels;
 using OnyxNet.Core.Common;
 using OnyxNet.Core.Interfaces;
+using OnyxNet.P2P;
 using OnyxNet.Network.Connections;
 using OnyxNet.Network.Devices;
 using OnyxNet.Network.Ports;
@@ -38,7 +39,8 @@ public partial class App : Application
 
         AppPaths.EnsureCreated();
         Log.Logger = new LoggerConfiguration()
-            .MinimumLevel.Information()
+            .MinimumLevel.ControlledBy(LogControl.Level)
+            .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
             .WriteTo.File(Path.Combine(AppPaths.LogDirectory, "onyxnet-.log"),
                 rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14,
                 outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}")
@@ -84,6 +86,7 @@ public partial class App : Application
 
             var window = _host.Services.GetRequiredService<MainWindow>();
             MainWindow = window;
+            _host.Services.GetRequiredService<IAppearanceService>().Attach(window);
             window.Show();
             Log.Information("ONYXNET {Version} started ({Privilege})", AppVersion, _host.Services.GetRequiredService<IAppStatusService>().Privilege);
 
@@ -123,6 +126,7 @@ public partial class App : Application
                 ? $"OK traffic snapshot: {t.Adapters.Count} adapter(s)"
                 : "WARN no traffic snapshot (no active adapter or counters unreadable)");
 
+            await SelfTestSettingsAsync(window);
             await SelfTestSecurityAndPerAppTrafficAsync();
 
             foreach (var page in Enum.GetValues<PageId>())
@@ -158,6 +162,47 @@ public partial class App : Application
         Shutdown(_selfTestFailures == 0 ? 0 : 1);
     }
 
+    /// <summary>Exercises the settings that change the system or the window: start with Windows, interface size, alert sensitivity and database compaction.</summary>
+    private async Task SelfTestSettingsAsync(Window window)
+    {
+        var startup = _host!.Services.GetRequiredService<IStartupRegistration>();
+        var before = startup.IsEnabled();
+        var error = startup.SetEnabled(true);
+        var on = startup.IsEnabled();
+        startup.SetEnabled(false);
+        var off = !startup.IsEnabled();
+        if (before) startup.SetEnabled(true);
+        var startupOk = error is null && on && off;
+        _selfTestLog.Add(startupOk ? "OK start with Windows: turned on, read back, turned off" : $"FAIL start with Windows (error {error}, on {on}, off {off})");
+        if (!startupOk) _selfTestFailures++;
+
+        var appearance = _host.Services.GetRequiredService<IAppearanceService>();
+        appearance.SetScale(125);
+        window.UpdateLayout();
+        var scaled = window.Content is System.Windows.FrameworkElement { LayoutTransform: System.Windows.Media.ScaleTransform { ScaleX: 1.25 } };
+        appearance.SetScale(100);
+        _selfTestLog.Add(scaled ? "OK interface size: 125% applied to the window and reset" : "FAIL interface size did not change the window");
+        if (!scaled) _selfTestFailures++;
+
+        var security = _host.Services.GetRequiredService<ISecurityMonitor>();
+        await security.SetMinimumRiskAsync(OnyxNet.Core.Models.RiskLevel.High);
+        var highOnly = security.Alerts.Where(a => a.IsActive).All(a => a.Finding.Risk == OnyxNet.Core.Models.RiskLevel.High);
+        await security.SetMinimumRiskAsync(OnyxNet.Core.Models.RiskLevel.Low);
+        _selfTestLog.Add(highOnly ? "OK alert sensitivity: only high-risk alerts stay active at 'High only'" : "FAIL alert sensitivity left lower-risk alerts active");
+        if (!highOnly) _selfTestFailures++;
+
+        try
+        {
+            var (a, b) = await _host.Services.GetRequiredService<IDatabaseMaintenance>().CompactAsync();
+            _selfTestLog.Add($"OK database compacted: {a:N0} B -> {b:N0} B");
+        }
+        catch (Exception ex)
+        {
+            _selfTestLog.Add("FAIL database compaction: " + ex.Message);
+            _selfTestFailures++;
+        }
+    }
+
     /// <summary>Checks that the security engine ran and, when elevated (as on CI runners), that per-application traffic really sees this process' own download.</summary>
     private async Task SelfTestSecurityAndPerAppTrafficAsync()
     {
@@ -184,13 +229,53 @@ public partial class App : Application
 
         try
         {
+            // The P2P Tracker follows this very process, so its endpoints can be checked against known traffic.
+            var tracker = _host.Services.GetRequiredService<IP2PTracker>();
+            var self = Process.GetCurrentProcess().ProcessName;
+            tracker.Start(new OnyxNet.Core.Models.P2PTarget(self, Environment.ProcessPath));
+
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             var body = await http.GetByteArrayAsync("https://github.com/");
+
+            // One small UDP datagram (a DNS query) to a public resolver: UDP peers are only visible through the network trace.
+            try
+            {
+                using var udp = new System.Net.Sockets.UdpClient();
+                var query = new byte[] { 0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 6, (byte)'g', (byte)'i', (byte)'t', (byte)'h', (byte)'u', (byte)'b', 3, (byte)'c', (byte)'o', (byte)'m', 0, 0, 1, 0, 1 };
+                await udp.SendAsync(query, query.Length, "1.1.1.1", 53);
+            }
+            catch (Exception ex) { _selfTestLog.Add("WARN could not send the UDP test datagram: " + ex.Message); }
+
             await Task.Delay(3000);
             var own = perApp.Current.FirstOrDefault(p => p.ProcessId == Environment.ProcessId);
             _selfTestLog.Add(own is { SessionBytesDown: > 0 }
                 ? $"OK per-application traffic saw this process: {own.SessionBytesDown:N0} B down, {own.SessionBytesUp:N0} B up (page was {body.Length:N0} B)"
                 : $"WARN per-application traffic did not attribute the test download to this process ({perApp.Current.Count} processes seen)");
+
+            await Task.Delay(1500); // let the tracker tick once more
+            var eps = tracker.Endpoints;
+            var tcp = eps.FirstOrDefault(e => e.Protocol == OnyxNet.Core.Models.TransportProtocol.Tcp && e.RemotePort == 443 && !e.IsLocalNetwork);
+            _selfTestLog.Add(tcp is not null
+                ? $"OK P2P Tracker saw the HTTPS peer {tcp.RemoteAddress}:{tcp.RemotePort} (seen by {tcp.Source}, {tcp.BytesDown:N0} B down) classified {OnyxNet.P2P.EndpointClassifier.ClassText(tcp.Classification.Class)}"
+                : $"WARN P2P Tracker did not see a TCP endpoint on port 443 ({eps.Count} endpoint(s))");
+            var udpEp = eps.FirstOrDefault(e => e.Protocol == OnyxNet.Core.Models.TransportProtocol.Udp && e.RemotePort == 53);
+            _selfTestLog.Add(udpEp is not null
+                ? $"OK P2P Tracker saw the UDP peer {udpEp.RemoteAddress}:{udpEp.RemotePort} ({udpEp.BytesUp:N0} B up) through the network trace"
+                : $"WARN P2P Tracker did not see the UDP test peer ({eps.Count} endpoint(s): {string.Join(", ", eps.Take(8).Select(e => e.Protocol + " " + e.RemoteAddress + ":" + e.RemotePort))})");
+
+            var summary = _host.Services.GetRequiredService<IFlowSummary>().Snapshot(5);
+            var tcpTotal = summary.Protocols.First(p => p.Protocol == OnyxNet.Core.Models.TransportProtocol.Tcp);
+            var udpTotal = summary.Protocols.First(p => p.Protocol == OnyxNet.Core.Models.TransportProtocol.Udp);
+            _selfTestLog.Add(tcpTotal.BytesDown > 0
+                ? $"OK traffic by protocol: TCP {tcpTotal.BytesDown:N0} B down / {tcpTotal.BytesUp:N0} B up, UDP {udpTotal.BytesDown:N0} B down / {udpTotal.BytesUp:N0} B up, {summary.EndpointCount} remote address(es), top {summary.TopEndpoints.FirstOrDefault()?.Address}"
+                : "WARN traffic by protocol saw no TCP bytes");
+
+            var saved = await tracker.StopAsync();
+            var history = await _host.Services.GetRequiredService<IGameSessionRepository>().LoadAsync(5);
+            _selfTestLog.Add(saved is not null && history.Any(h => h.Id == saved.Id)
+                ? $"OK P2P session saved: {saved.EndpointCount} endpoint(s), TCP {saved.TcpEndpoints} / UDP {saved.UdpEndpoints}"
+                : "FAIL P2P session was not saved");
+            if (saved is null || !history.Any(h => h.Id == saved.Id)) _selfTestFailures++;
         }
         catch (Exception ex)
         {
@@ -228,6 +313,7 @@ public partial class App : Application
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
+        builder.Logging.SetMinimumLevel(LogLevel.Debug); // Serilog's level switch decides what is actually written
         builder.Logging.AddSerilog(Log.Logger, dispose: false);
 
         var s = builder.Services;
@@ -267,17 +353,27 @@ public partial class App : Application
         s.AddSingleton<IInterfaceCounterReader, InterfaceCounterReader>();
         s.AddSingleton<ITrafficRepository, TrafficRepository>();
         s.AddSingleton<Func<INetworkByteSource>>(_ => () => new EtwNetworkSource());
+        s.AddSingleton<IFlowSummary, FlowSummaryService>();
         s.AddSingleton<ProcessTrafficMonitor>();
         s.AddSingleton<IProcessTrafficMonitor>(sp => sp.GetRequiredService<ProcessTrafficMonitor>());
         s.AddHostedService(sp => sp.GetRequiredService<ProcessTrafficMonitor>());
+        s.AddSingleton<IGameSessionRepository, GameSessionRepository>();
+        s.AddSingleton<IRunningProcessLister, RunningProcessLister>();
+        s.AddSingleton<IPrivacySettings, PrivacySettings>();
+        s.AddSingleton<P2PTrackerService>();
+        s.AddSingleton<IP2PTracker>(sp => sp.GetRequiredService<P2PTrackerService>());
         s.AddSingleton<TrafficMonitorService>();
         s.AddSingleton<ITrafficMonitor>(sp => sp.GetRequiredService<TrafficMonitorService>());
         s.AddHostedService(sp => sp.GetRequiredService<TrafficMonitorService>());
+        s.AddHostedService(sp => sp.GetRequiredService<P2PTrackerService>());
 
         // UI services
         s.AddSingleton<IUiDispatcher, UiDispatcher>();
         s.AddSingleton<IDialogService, DialogService>();
         s.AddSingleton<IElevationService, ElevationService>();
+        s.AddSingleton<IStartupRegistration, StartupRegistration>();
+        s.AddSingleton<IAppearanceService, AppearanceService>();
+        s.AddSingleton<IDatabaseMaintenance, DatabaseMaintenance>();
         s.AddSingleton<INavigationService, NavigationService>();
 
         // Pages (singletons so filters, selection and history survive navigation)
@@ -291,6 +387,8 @@ public partial class App : Application
         s.AddSingleton<DevicesViewModel>();
         s.AddSingleton<TrafficAnalyticsViewModel>();
         s.AddSingleton<SecurityCenterViewModel>();
+        s.AddSingleton<P2PTrackerViewModel>();
+        s.AddSingleton<NetworkMapViewModel>();
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DashboardViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<ConnectionsViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<SettingsViewModel>());
@@ -298,8 +396,8 @@ public partial class App : Application
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DevicesViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<TrafficAnalyticsViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<SecurityCenterViewModel>());
-        foreach (var page in NotAvailablePageViewModel.CreateAll())
-            s.AddSingleton<PageViewModelBase>(page);
+        s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<P2PTrackerViewModel>());
+        s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<NetworkMapViewModel>());
 
         s.AddSingleton<StatusBarViewModel>();
         s.AddSingleton(sp => new MainViewModel(

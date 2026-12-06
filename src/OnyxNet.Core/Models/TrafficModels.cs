@@ -54,3 +54,13 @@ public sealed record ProcessTraffic(
     long SessionBytesDown, long SessionBytesUp);
 
 public sealed record NetworkBytes(int ProcessId, int Bytes, bool IsSend);
+
+public sealed record ProtocolTrafficTotal(TransportProtocol Protocol, long BytesDown, long BytesUp);
+
+public sealed record EndpointTrafficTotal(string Address, long BytesDown, long BytesUp);
+
+public sealed record FlowSummarySnapshot(
+    DateTimeOffset Since,
+    IReadOnlyList<ProtocolTrafficTotal> Protocols,
+    IReadOnlyList<EndpointTrafficTotal> TopEndpoints,
+    int EndpointCount);

@@ -13,9 +13,10 @@
         <DataTemplate DataType="{x:Type vm:PortInspectorViewModel}"><views:PortInspectorView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:DevicesViewModel}"><views:DevicesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SecurityCenterViewModel}"><views:SecurityCenterView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:NetworkMapViewModel}"><views:NetworkMapView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:P2PTrackerViewModel}"><views:P2PTrackerView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:TrafficAnalyticsViewModel}"><views:TrafficAnalyticsView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView/></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:NotAvailablePageViewModel}"><views:NotAvailableView/></DataTemplate>
 
         <Style x:Key="NavItem" TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>

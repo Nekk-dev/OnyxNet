@@ -1,0 +1,255 @@
+<UserControl x:Class="OnyxNet.App.Views.P2PTrackerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="StatLabel" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="FontWeight" Value="Light"/>
+            <Setter Property="Margin" Value="0,6,0,0"/>
+        </Style>
+        <Style x:Key="ClassText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsP2P}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="StatusText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Active}" Value="True"><Setter Property="Foreground" Value="{StaticResource PositiveBrush}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Padding" Value="12,7"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <Grid Margin="36,30,36,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource PageHeading}"/>
+                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+            </StackPanel>
+            <Rectangle Grid.Row="1" Style="{StaticResource Divider}" Margin="0,18,0,16"/>
+
+            <!-- Target -->
+            <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="16,14">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="PROGRAM OR GAME" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                        <ComboBox Grid.Row="1" ItemsSource="{Binding Programs}" SelectedItem="{Binding SelectedProgram}" DisplayMemberPath="Display"
+                                  IsEnabled="{Binding IsTracking, Converter={StaticResource InverseBool}}" Margin="0,0,8,0"
+                                  ToolTip="Programs that currently have network connections"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="Refresh list" Command="{Binding RefreshProgramsCommand}" Margin="0,0,8,0"
+                                IsEnabled="{Binding IsTracking, Converter={StaticResource InverseBool}}"/>
+                        <Button Grid.Row="1" Grid.Column="2" Content="Browse for .exe…" Command="{Binding BrowseCommand}" Margin="0,0,16,0"
+                                IsEnabled="{Binding IsTracking, Converter={StaticResource InverseBool}}"/>
+                        <StackPanel Grid.Row="1" Grid.Column="3" Orientation="Horizontal">
+                            <Button Style="{StaticResource PrimaryButton}" Content="Start tracking" Command="{Binding StartCommand}" Margin="0,0,8,0"/>
+                            <Button Content="Stop and save" Command="{Binding StopCommand}"/>
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <TextBlock Text="{Binding StateText}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding TargetText, StringFormat='  ·  {0}'}" Style="{StaticResource Secondary}"
+                                   Visibility="{Binding IsTracking, Converter={StaticResource BoolToVisibility}}"/>
+                        <TextBlock Text="{Binding ElapsedText, StringFormat='  ·  {0}'}" Style="{StaticResource Secondary}"
+                                   Visibility="{Binding IsTracking, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding TraceText}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Content="Restart as administrator…" Command="{Binding RestartAsAdministratorCommand}" Margin="12,0,0,0"
+                                Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Notice}" Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None" Margin="0,8,0,0"
+                               Foreground="{StaticResource WarningBrush}" Visibility="{Binding Notice, Converter={StaticResource NullToCollapsed}}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Summary -->
+            <UniformGrid Grid.Row="3" Rows="1" Columns="6" Margin="-4,8,-4,0">
+                <Border Style="{StaticResource Panel}" Margin="4" Padding="14,10"><StackPanel><TextBlock Text="ENDPOINTS" Style="{StaticResource StatLabel}"/><TextBlock Text="{Binding EndpointCount}" Style="{StaticResource StatValue}"/></StackPanel></Border>
+                <Border Style="{StaticResource Panel}" Margin="4" Padding="14,10"><StackPanel><TextBlock Text="ACTIVE NOW" Style="{StaticResource StatLabel}"/><TextBlock Text="{Binding ActiveCount}" Style="{StaticResource StatValue}"/></StackPanel></Border>
+                <Border Style="{StaticResource Panel}" Margin="4" Padding="14,10"><StackPanel><TextBlock Text="PROTOCOLS" Style="{StaticResource StatLabel}"/><TextBlock Text="{Binding ProtocolText}" Style="{StaticResource StatValue}" FontSize="16" Margin="0,12,0,0"/></StackPanel></Border>
+                <Border Style="{StaticResource Panel}" Margin="4" Padding="14,10"><StackPanel><TextBlock Text="POSSIBLE DIRECT P2P" Style="{StaticResource StatLabel}"/><TextBlock Text="{Binding P2pCount}" Style="{StaticResource StatValue}"/></StackPanel></Border>
+                <Border Style="{StaticResource Panel}" Margin="4" Padding="14,10"><StackPanel><TextBlock Text="DOWNLOADED" Style="{StaticResource StatLabel}"/><TextBlock Text="{Binding DownloadText}" Style="{StaticResource StatValue}" FontSize="18" Margin="0,10,0,0"/></StackPanel></Border>
+                <Border Style="{StaticResource Panel}" Margin="4" Padding="14,10"><StackPanel><TextBlock Text="UPLOADED" Style="{StaticResource StatLabel}"/><TextBlock Text="{Binding UploadText}" Style="{StaticResource StatValue}" FontSize="18" Margin="0,10,0,0"/></StackPanel></Border>
+            </UniformGrid>
+
+            <TextBlock Grid.Row="4" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,8,0,0"
+                       Text="Only endpoints seen by this computer are shown. ONYXNET never identifies people, never reads game traffic and cannot see through relays or VPNs. The classification is an educated guess from ports and traffic patterns, with a confidence."/>
+
+            <Grid Grid.Row="5" Margin="0,8,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Style="{StaticResource TabButton}" Content="Live endpoints" GroupName="P2PTabs"
+                                 IsChecked="{Binding SelectedTab, Converter={StaticResource IntEquals}, ConverterParameter=0, Mode=TwoWay}"/>
+                    <RadioButton Style="{StaticResource TabButton}" Content="Session history" GroupName="P2PTabs"
+                                 IsChecked="{Binding SelectedTab, Converter={StaticResource IntEquals}, ConverterParameter=1, Mode=TwoWay}"/>
+                </StackPanel>
+                <Rectangle Style="{StaticResource Divider}" VerticalAlignment="Bottom"/>
+            </Grid>
+
+            <!-- Live endpoints -->
+            <Grid Grid.Row="6" Margin="0,10,0,0" Visibility="{Binding SelectedTab, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=0}">
+                <DataGrid ItemsSource="{Binding Endpoints}" SelectedItem="{Binding SelectedEndpoint, Mode=TwoWay}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Remote IP" Binding="{Binding Address}" Width="150"/>
+                        <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60"/>
+                        <DataGridTextColumn Header="Proto" Binding="{Binding Protocol}" Width="55"/>
+                        <DataGridTemplateColumn Header="Classification" SortMemberPath="ClassText" Width="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Text="{Binding ClassText}" Style="{StaticResource ClassText}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Confidence" SortMemberPath="Confidence" Width="130">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ConfidenceText}" Style="{StaticResource Secondary}"/>
+                                        <Grid Height="2" Margin="0,3,10,0" Background="{StaticResource BorderBrush}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="{Binding ConfidenceFraction, Converter={StaticResource FractionToStar}}"/>
+                                                <ColumnDefinition Width="{Binding ConfidenceFraction, Converter={StaticResource OneMinusFractionToStar}}"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Rectangle Fill="{StaticResource TextSecondaryBrush}"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Status" SortMemberPath="Active" Width="70">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Text="{Binding Status}" Style="{StaticResource StatusText}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="First seen" Binding="{Binding FirstSeen}" Width="80"/>
+                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="80"/>
+                        <DataGridTextColumn Header="Down" SortMemberPath="TotalBytes" Binding="{Binding Download}" Width="*"/>
+                        <DataGridTextColumn Header="Up" Binding="{Binding Upload}" Width="*"/>
+                        <DataGridTextColumn Header="Seen by" Binding="{Binding Source}" Width="110"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="None" MaxWidth="460"
+                           Text="Choose a running program or game above and press Start tracking. Endpoints appear here while it is connected."
+                           Visibility="{Binding Endpoints.Count, Converter={StaticResource NonZeroToVisible}, ConverterParameter=zero}"/>
+            </Grid>
+
+            <!-- Session history -->
+            <Grid Grid.Row="6" Margin="0,10,0,0" Visibility="{Binding SelectedTab, Converter={StaticResource IntEqualsToVisibility}, ConverterParameter=1}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="Export selected as CSV…" Command="{Binding ExportSessionCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Delete selected…" Command="{Binding DeleteSessionCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Delete all history…" Command="{Binding ClearHistoryCommand}"/>
+                </StackPanel>
+                <DataGrid Grid.Row="1" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession, Mode=TwoWay}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Program" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" Width="150"/>
+                        <DataGridTextColumn Header="Ended" Binding="{Binding Ended}" Width="150"/>
+                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="80"/>
+                        <DataGridTextColumn Header="Endpoints" Binding="{Binding Endpoints}" Width="80"/>
+                        <DataGridTextColumn Header="Protocols" Binding="{Binding Protocols}" Width="130"/>
+                        <DataGridTextColumn Header="Possible P2P" Binding="{Binding PossibleP2P}" Width="90"/>
+                        <DataGridTextColumn Header="Down" Binding="{Binding Download}" Width="100"/>
+                        <DataGridTextColumn Header="Up" Binding="{Binding Upload}" Width="100"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Grid.Row="1" Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Text="No sessions saved yet. A session is saved when you press Stop and save." Visibility="{Binding HasSessions, Converter={StaticResource InverseBoolToVisibility}}"/>
+                <TextBlock Grid.Row="2" Text="ENDPOINTS OF THE SELECTED SESSION" Style="{StaticResource FieldLabel}" Margin="0,12,0,6"
+                           Visibility="{Binding SelectedSession, Converter={StaticResource NullToCollapsed}}"/>
+                <DataGrid Grid.Row="3" ItemsSource="{Binding SessionEndpoints}" Visibility="{Binding SelectedSession, Converter={StaticResource NullToCollapsed}}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Remote IP" Binding="{Binding Address}" Width="160"/>
+                        <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="60"/>
+                        <DataGridTextColumn Header="Proto" Binding="{Binding Protocol}" Width="60"/>
+                        <DataGridTextColumn Header="Classification" Binding="{Binding ClassText}" Width="150"/>
+                        <DataGridTextColumn Header="Confidence" Binding="{Binding Confidence}" Width="90"/>
+                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="90"/>
+                        <DataGridTextColumn Header="Down" Binding="{Binding Download}" Width="*"/>
+                        <DataGridTextColumn Header="Up" Binding="{Binding Upload}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+
+            <Border Grid.Row="6" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="16,9" Background="#E6E6E6"
+                    Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Text="{Binding Toast}" Foreground="#0A0A0A" FontWeight="SemiBold" TextTrimming="None" TextWrapping="Wrap" MaxWidth="560"/>
+            </Border>
+        </Grid>
+
+        <!-- Endpoint detail -->
+        <Border Grid.Column="1" Width="340" Background="{StaticResource SecondaryBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1,0,0,0" Visibility="{Binding ShowEndpointDetail, Converter={StaticResource BoolToVisibility}}">
+            <Grid DataContext="{Binding SelectedEndpoint}">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <StackPanel Margin="22,24,16,12">
+                    <TextBlock Text="{Binding ClassText}" Style="{StaticResource ClassText}" FontSize="11" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource SectionHeading}" FontSize="16" Margin="0,3,0,0">
+                        <Run Text="{Binding Address, Mode=OneWay}"/><Run Text=":"/><Run Text="{Binding Port, Mode=OneWay}"/>
+                    </TextBlock>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="22,0,16,0">
+                    <StackPanel>
+                        <TextBlock Text="WHY THIS CLASSIFICATION" Style="{StaticResource FieldLabel}" Margin="0,4,0,2"/>
+                        <TextBlock Text="{Binding Reason}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="CONFIDENCE" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding ConfidenceText}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="PROTOCOL" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Protocol}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="LOCATION IN THE NETWORK" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Scope}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="SEEN BY" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding Source}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="DOWNLOADED / UPLOADED" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Style="{StaticResource FieldValue}"><Run Text="{Binding Download, Mode=OneWay}"/><Run Text="  /  "/><Run Text="{Binding Upload, Mode=OneWay}"/></TextBlock>
+                        <TextBlock Text="PROGRAM PROCESS ID" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding ProcessId}" Style="{StaticResource FieldValue}" Margin="0,0,0,16"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2" Margin="22,12,16,20">
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,0,0,14"/>
+                    <Button Style="{StaticResource ActionButton}" Content="Copy address" Margin="0"
+                            Command="{Binding DataContext.CopyEndpointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

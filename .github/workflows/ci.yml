@@ -7,6 +7,10 @@ on:
 
 jobs:
   build-and-test:
+    env:
+      # Only set when the repository owner adds a code-signing certificate as a secret. Unsigned otherwise.
+      ONYXNET_SIGN_PFX_BASE64: ${{ secrets.ONYXNET_SIGN_PFX_BASE64 }}
+      ONYXNET_SIGN_PFX_PASSWORD: ${{ secrets.ONYXNET_SIGN_PFX_PASSWORD }}
     # WPF and the Windows networking APIs must be built (and, for the app itself, run) on Windows.
     runs-on: windows-latest
     steps:
@@ -42,6 +46,44 @@ jobs:
           if (Test-Path $logs) { Get-ChildItem $logs | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 } }
           if (Test-Path $dir) { Copy-Item $dir -Destination selftest-output -Recurse }
           exit $code
+      - name: Sign program (only if a certificate secret exists)
+        shell: pwsh
+        run: ./scripts/sign.ps1 -Path publish-standalone\OnyxNet.exe
+      - name: Build installer (Inno Setup)
+        id: installer
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress | Out-Host
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          & $iscc installer\OnyxNet.iss /DAppVersion=1.0.0 /DSourceDir=..\publish-standalone
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem installer-output | ForEach-Object { Write-Host "::notice title=installer::built $($_.Name) ($([math]::Round($_.Length/1MB,1)) MB)" }
+      - name: Installer smoke test (silent install, files present, silent uninstall)
+        if: steps.installer.outcome == 'success'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer-output\OnyxNet-Setup-*.exe | Select-Object -First 1
+          $dir = "C:\onyxnet-install-test"
+          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir" -Wait -PassThru
+          $installed = Test-Path "$dir\OnyxNet.exe"
+          Write-Host "::notice title=installer::silent install exit code $($p.ExitCode), OnyxNet.exe present: $installed"
+          if (-not $installed) { exit 1 }
+          $un = Get-ChildItem "$dir\unins*.exe" | Select-Object -First 1
+          $u = Start-Process $un.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Start-Sleep -Seconds 3
+          $gone = -not (Test-Path "$dir\OnyxNet.exe")
+          Write-Host "::notice title=installer::silent uninstall exit code $($u.ExitCode), program removed: $gone"
+          if (-not $gone) { exit 1 }
+      - name: Sign installer (only if a certificate secret exists)
+        if: steps.installer.outcome == 'success'
+        shell: pwsh
+        run: ./scripts/sign.ps1 -Path (Get-ChildItem installer-output\OnyxNet-Setup-*.exe).FullName
+      - uses: actions/upload-artifact@v4
+        if: steps.installer.outcome == 'success'
+        with:
+          name: onyxnet-installer
+          path: installer-output
       - uses: actions/upload-artifact@v4
         if: always()
         with:

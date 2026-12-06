@@ -145,6 +145,26 @@ internal static class Migrator
         ALTER TABLE SecurityAlerts ADD COLUMN TrustKey TEXT;
         CREATE UNIQUE INDEX UX_SecurityAlerts_Key ON SecurityAlerts(AlertKey) WHERE AlertKey IS NOT NULL;
         """,
+        """
+        ALTER TABLE GameSessions ADD COLUMN TcpEndpoints INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE GameSessions ADD COLUMN UdpEndpoints INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE GameSessions ADD COLUMN PossibleP2PEndpoints INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE GameSessions ADD COLUMN HasByteCounts INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE GameSessionEndpoints (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            SessionId INTEGER NOT NULL REFERENCES GameSessions(Id) ON DELETE CASCADE,
+            Protocol TEXT NOT NULL,
+            RemoteAddress TEXT NOT NULL,
+            RemotePort INTEGER NOT NULL,
+            FirstSeen TEXT NOT NULL,
+            LastSeen TEXT NOT NULL,
+            BytesDown INTEGER NOT NULL,
+            BytesUp INTEGER NOT NULL,
+            Classification TEXT NOT NULL,
+            Confidence INTEGER NOT NULL
+        );
+        CREATE INDEX IX_GameSessionEndpoints_Session ON GameSessionEndpoints(SessionId);
+        """,
     ];
 
     public static int Apply(SqliteConnection conn, ILogger log)
