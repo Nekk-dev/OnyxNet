@@ -25,6 +25,10 @@ OnyxNet.App ──► Network, Storage, Security, Traffic, P2P ──► Core
 * **View-model-first navigation.** Page view models are singletons rendered through `DataTemplate`s; pages that need to know when they are shown implement `INavigationAware`.
 * **Testability.** Services depend on small interfaces (`IConnectionMonitor`, `IProcessTrafficMonitor`, `IGameSessionRepository`, …) so engines are tested with fakes and a fake clock (`TickAsync(now)`, `SampleAsync(now)`).
 
+## Network Optimizer
+
+`NetworkDiagnostics` (Network) pings through `IPinger` and times DNS through `IDnsTransport` (both faked in tests) → `LatencyStats` and `DiagnosticsAdvisor` (Core, pure logic: where is the problem) → `NetworkOptimizerViewModel`. `NetworkTweakService` reads and changes Windows settings only through `ISystemCommandRunner` (fixed PowerShell text, values in environment variables), `IMachineRegistry` and `ISettingsStore` (JSON backups under `optimizer.backup.<id>`); it refuses to change anything unless the process is administrator. `NetworkLoadTest` measures latency under load (`ILoadGenerator` talks to speed.cloudflare.com, `IPinger` pings) and path MTU (`IMtuPinger`, don't-fragment pings). Snapshots (`SettingsSnapshot`, stored as JSON under `optimizer.snapshots`, last 10) are taken before every change and restored through the same validated code path that restores a single tweak; `SnapshotFile` is the strict export/import format. Adapter driver settings are read with `Get-NetAdapterAdvancedProperty` and written with `-NoRestart`. Unit tests run everything against an in-memory fake computer; CI exercises the real cmdlets and registry keys elevated.
+
 ## Data flow of the network map
 
 `IConnectionMonitor` snapshot + `IDeviceMonitor` devices + `IAdapterProvider` gateways → `NetworkMapBuilder.Build` (filters, grouping, node cap of 120 remote hosts) → `NetworkMapLayout.Compute` (radial, deterministic) → `NetworkMapCanvas` (draws, zoom/pan, glides nodes to new places).

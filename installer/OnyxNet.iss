@@ -18,6 +18,7 @@ AppPublisher=ONYX
 DefaultDirName={autopf}\ONYXNET
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\OnyxNet.exe
+SetupIconFile=..\src\OnyxNet.App\Assets\onyx.ico
 UninstallDisplayName=ONYXNET
 OutputDir=..\installer-output
 OutputBaseFilename=OnyxNet-Setup-{#AppVersion}

@@ -10,6 +10,8 @@ using OnyxNet.App.Services;
 using OnyxNet.App.ViewModels;
 using OnyxNet.Core.Common;
 using OnyxNet.Core.Interfaces;
+using OnyxNet.Core.Models;
+using OnyxNet.Network.Optimizer;
 using OnyxNet.P2P;
 using OnyxNet.Network.Connections;
 using OnyxNet.Network.Devices;
@@ -128,6 +130,7 @@ public partial class App : Application
 
             await SelfTestSettingsAsync(window);
             await SelfTestSecurityAndPerAppTrafficAsync();
+            await SelfTestOptimizerAsync();
 
             foreach (var page in Enum.GetValues<PageId>())
             {
@@ -199,6 +202,179 @@ public partial class App : Application
         catch (Exception ex)
         {
             _selfTestLog.Add("FAIL database compaction: " + ex.Message);
+            _selfTestFailures++;
+        }
+    }
+
+    /// <summary>
+    /// Network Optimizer on a real Windows machine: reads every tweak, runs the connection test, and (elevated, as on CI runners)
+    /// applies and restores each tweak, checking that the original state comes back.
+    /// </summary>
+    private async Task SelfTestOptimizerAsync()
+    {
+        var sp = _host!.Services;
+        var tweaks = sp.GetRequiredService<INetworkTweaks>();
+        var runner = sp.GetRequiredService<ISystemCommandRunner>();
+        var adapters = sp.GetRequiredService<IAdapterProvider>();
+        try
+        {
+            foreach (var t in await tweaks.ReadAsync())
+            {
+                var unknown = t.Status == OnyxNet.Core.Models.TweakStatus.Unknown;
+                _selfTestLog.Add($"{(unknown ? "WARN" : "OK")} optimizer reads {t.Id}: {t.Status} - {t.Current}{(t.Detail is null ? "" : " (" + t.Detail + ")")}");
+            }
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            var report = await sp.GetRequiredService<INetworkDiagnostics>().RunAsync(null, cts.Token);
+            foreach (var l in report.Latency)
+                _selfTestLog.Add($"OK optimizer ping {l.Target.Label}: {l.Received}/{l.Sent} replies, avg {(l.AvgMs.HasValue ? l.AvgMs.Value.ToString("0.0") + " ms" : "none")}, loss {l.LossPercent:0}%");
+            foreach (var d in report.Dns)
+                _selfTestLog.Add($"OK optimizer dns {d.Label}: {d.Answered}/{d.Attempts} answered, median {(d.MedianMs.HasValue ? d.MedianMs.Value.ToString("0.0") + " ms" : "none")}");
+            _selfTestLog.Add($"OK optimizer findings: {report.Findings.Count}");
+            if (report.Latency.Count == 0) { _selfTestLog.Add("WARN optimizer test had no targets (no active adapter)"); }
+        }
+        catch (Exception ex)
+        {
+            _selfTestLog.Add("FAIL optimizer read/test: " + ex.Message);
+            _selfTestFailures++;
+            return;
+        }
+
+        if (!tweaks.CanChangeSystem) { _selfTestLog.Add("SKIP optimizer apply/restore needs administrator"); return; }
+
+        async Task RoundTripAsync(string id, string? option, Func<Task<string>>? snapshot = null)
+        {
+            try
+            {
+                var before = (await tweaks.ReadAsync()).Single(t => t.Id == id);
+                var testable = before.Status == OnyxNet.Core.Models.TweakStatus.Available || (id == "dns" && before.Status == OnyxNet.Core.Models.TweakStatus.AlreadyOptimal);
+                if (!testable)
+                {
+                    _selfTestLog.Add($"SKIP optimizer {id} round trip: {before.Status}");
+                    return;
+                }
+                var snap0 = snapshot is null ? "" : await snapshot();
+                var applied = await tweaks.ApplyAsync(id, option);
+                var mid = (await tweaks.ReadAsync()).Single(t => t.Id == id);
+                var reverted = await tweaks.RevertAsync(id);
+                var after = (await tweaks.ReadAsync()).Single(t => t.Id == id);
+                var snap1 = snapshot is null ? "" : await snapshot();
+                var ok = applied.Success && mid.Status == OnyxNet.Core.Models.TweakStatus.Applied && reverted.Success && after.Status == before.Status && snap0 == snap1;
+                _selfTestLog.Add($"{(ok ? "OK" : "FAIL")} optimizer {id}: apply={applied.Success} status={mid.Status} restore={reverted.Success} after={after.Status} (before {before.Status}){(snapshot is null ? "" : $" state '{snap0}' -> '{snap1}'")}");
+                if (!ok)
+                {
+                    _selfTestLog.Add($"  apply: {applied.Message} | restore: {reverted.Message}");
+                    _selfTestFailures++;
+                }
+            }
+            catch (Exception ex)
+            {
+                _selfTestLog.Add($"FAIL optimizer {id} round trip: {ex.Message}");
+                _selfTestFailures++;
+            }
+        }
+
+        string DnsState() => string.Join(",", adapters.GetAdapters().Where(a => a.IsUp && a.Gateways.Count > 0).SelectMany(a => a.DnsServers.Select(d => a.Id + ":" + d)).OrderBy(x => x));
+
+        await RoundTripAsync("nagle", null);
+        await RoundTripAsync("nicpower", null);
+        // Adapter driver settings are changed with -NoRestart, so the runner's connection is not interrupted.
+        foreach (var id in new[] { "ifmod", "eee", "rxbuf" }) await RoundTripAsync(id, null);
+
+        // RSS is normally already on, so turn it off first (no adapter restart) to give the tweak something to repair, then leave it as found.
+        // This exercises the real Set-NetAdapterAdvancedProperty write and restore path.
+        if (tweaks.ActiveAdapterName is { } nic)
+        {
+            var env = new Dictionary<string, string> { ["ONYX_ADAPTER"] = nic };
+            const string read = "(Get-NetAdapterAdvancedProperty -Name $env:ONYX_ADAPTER -RegistryKeyword '*RSS' -ErrorAction Stop).RegistryValue";
+            var cur = await runner.RunPowerShellAsync(read, env, CancellationToken.None);
+            if (cur.Ok && cur.Output.Trim() == "1")
+            {
+                try
+                {
+                    var off = await runner.RunPowerShellAsync("Set-NetAdapterAdvancedProperty -Name $env:ONYX_ADAPTER -RegistryKeyword '*RSS' -RegistryValue 0 -NoRestart", env, CancellationToken.None);
+                    if (!off.Ok) _selfTestLog.Add("WARN could not prepare the RSS test: " + off.Error);
+                    else await RoundTripAsync("rss", null);
+                }
+                finally
+                {
+                    await runner.RunPowerShellAsync("Set-NetAdapterAdvancedProperty -Name $env:ONYX_ADAPTER -RegistryKeyword '*RSS' -RegistryValue 1 -NoRestart", env, CancellationToken.None);
+                    var now = (await runner.RunPowerShellAsync(read, env, CancellationToken.None)).Output.Trim();
+                    _selfTestLog.Add(now == "1" ? "OK optimizer RSS left as found (on)" : $"FAIL optimizer RSS not back on (value '{now}')");
+                    if (now != "1") _selfTestFailures++;
+                }
+            }
+            else _selfTestLog.Add($"SKIP optimizer RSS write test: value is '{cur.Output.Trim()}' ({cur.Error})");
+        }
+        await RoundTripAsync("dns", "cloudflare", () => Task.FromResult(DnsState()));
+
+        // TCP auto-tuning: put it into a restricted state through PowerShell first so the tweak has something to repair, then leave it as found.
+        var levelResult = await runner.RunPowerShellAsync("(Get-NetTCPSetting -SettingName Internet).AutoTuningLevelLocal", null, CancellationToken.None);
+        var original = levelResult.Output.Trim();
+        if (levelResult.Ok && original.Equals("Normal", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var restrict = await runner.RunPowerShellAsync("Set-NetTCPSetting -SettingName Internet -AutoTuningLevelLocal Restricted", null, CancellationToken.None);
+                if (!restrict.Ok) { _selfTestLog.Add("WARN could not prepare the TCP auto-tuning test: " + restrict.Error); }
+                else await RoundTripAsync("tcpautotune", null);
+            }
+            finally
+            {
+                var back = await runner.RunPowerShellAsync("Set-NetTCPSetting -SettingName Internet -AutoTuningLevelLocal Normal", null, CancellationToken.None);
+                var now = (await runner.RunPowerShellAsync("(Get-NetTCPSetting -SettingName Internet).AutoTuningLevelLocal", null, CancellationToken.None)).Output.Trim();
+                _selfTestLog.Add(back.Ok && now.Equals("Normal", StringComparison.OrdinalIgnoreCase) ? "OK optimizer TCP auto-tuning left as found (Normal)" : $"FAIL optimizer TCP auto-tuning not back to Normal (is '{now}')");
+                if (!(back.Ok && now.Equals("Normal", StringComparison.OrdinalIgnoreCase))) _selfTestFailures++;
+            }
+        }
+        else _selfTestLog.Add($"SKIP optimizer TCP auto-tuning round trip: level is '{original}'");
+
+        await SelfTestBackupAndLoadAsync(tweaks, adapters);
+
+        var flush = await tweaks.ApplyAsync("flushdns", null);
+        _selfTestLog.Add($"{(flush.Success ? "OK" : "FAIL")} optimizer flush DNS cache: {flush.Message}");
+        if (!flush.Success) _selfTestFailures++;
+    }
+
+    /// <summary>Snapshot, export/import and restore with real Windows; restore point; the load test against the real server.</summary>
+    private async Task SelfTestBackupAndLoadAsync(INetworkTweaks tweaks, IAdapterProvider adapters)
+    {
+        string Dns() => string.Join(",", adapters.GetAdapters().Where(a => a.IsUp && a.Gateways.Count > 0).SelectMany(a => a.DnsServers).OrderBy(x => x));
+        try
+        {
+            var before = Dns();
+            var snap = await tweaks.CreateSnapshotAsync("Self-test snapshot");
+            var file = OnyxNet.Core.Common.SnapshotFile.Serialize(snap);
+            var parsed = OnyxNet.Core.Common.SnapshotFile.TryParse(file, out var parseError);
+            var restored = parsed is null ? new OnyxNet.Core.Models.TweakResult(false, "import failed: " + parseError) : await tweaks.RestoreSnapshotAsync(parsed);
+            var ok = parsed is not null && restored.Success && Dns() == before;
+            _selfTestLog.Add($"{(ok ? "OK" : "FAIL")} optimizer snapshot: {snap.Tweaks.Count} setting(s) ({string.Join(",", snap.Tweaks.Keys)}), exported {file.Length:N0} chars, imported, restored={restored.Success}, DNS unchanged={Dns() == before}");
+            if (!ok) { _selfTestLog.Add("  " + restored.Message); _selfTestFailures++; }
+        }
+        catch (Exception ex)
+        {
+            _selfTestLog.Add("FAIL optimizer snapshot: " + ex.Message);
+            _selfTestFailures++;
+        }
+
+        var rp = await tweaks.CreateRestorePointAsync();
+        _selfTestLog.Add($"{(rp.Success ? "OK" : "WARN")} optimizer restore point: {rp.Message}");
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            var load = _host!.Services.GetRequiredService<INetworkLoadTest>();
+            var r = await load.RunBufferbloatAsync(null, cts.Token);
+            foreach (var p in new[] { r.Idle, r.Download, r.Upload })
+                _selfTestLog.Add($"INFO optimizer load {p.Name}: {p.Received}/{p.Sent} replies, avg {(p.AvgMs.HasValue ? p.AvgMs.Value.ToString("0.0") + " ms" : "none")}, speed {(p.ThroughputMbps.HasValue ? p.ThroughputMbps.Value.ToString("0.0") + " Mbit/s" : "none")}{(p.Error is null ? "" : ", error " + p.Error)}");
+            var moved = r.Download.ThroughputMbps is > 0 && r.Upload.ThroughputMbps is > 0;
+            _selfTestLog.Add($"{(moved ? "OK" : "WARN")} optimizer load test: grade {r.Grade}; download {r.Download.ThroughputMbps:0.0} Mbit/s, upload {r.Upload.ThroughputMbps:0.0} Mbit/s");
+            var mtu = await load.RunMtuAsync(cts.Token);
+            _selfTestLog.Add($"INFO optimizer path MTU: {(mtu.PathMtu is { } m ? m + " bytes" : mtu.Error)}");
+        }
+        catch (Exception ex)
+        {
+            _selfTestLog.Add("FAIL optimizer load test: " + ex.Message);
             _selfTestFailures++;
         }
     }
@@ -373,6 +549,16 @@ public partial class App : Application
         s.AddHostedService(sp => sp.GetRequiredService<TrafficMonitorService>());
         s.AddHostedService(sp => sp.GetRequiredService<P2PTrackerService>());
 
+        // Network optimizer: measuring is separate from changing; changes need administrator rights and keep a backup of the original value.
+        s.AddSingleton<INetworkDiagnostics, NetworkDiagnostics>();
+        s.AddSingleton<INetworkLoadTest, NetworkLoadTest>();
+        s.AddSingleton<ISystemCommandRunner, WindowsPowerShellRunner>();
+        s.AddSingleton<IMachineRegistry, WindowsMachineRegistry>();
+        s.AddSingleton<INetworkTweaks>(sp => new NetworkTweakService(
+            sp.GetRequiredService<IAdapterProvider>(), sp.GetRequiredService<ISystemCommandRunner>(), sp.GetRequiredService<IMachineRegistry>(),
+            sp.GetRequiredService<ISettingsStore>(), () => PrivilegeDetector.Detect() == PrivilegeLevel.Administrator,
+            sp.GetRequiredService<ILogger<NetworkTweakService>>()));
+
         // UI services
         s.AddSingleton<IUiDispatcher, UiDispatcher>();
         s.AddSingleton<IDialogService, DialogService>();
@@ -395,6 +581,7 @@ public partial class App : Application
         s.AddSingleton<SecurityCenterViewModel>();
         s.AddSingleton<P2PTrackerViewModel>();
         s.AddSingleton<NetworkMapViewModel>();
+        s.AddSingleton<NetworkOptimizerViewModel>();
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DashboardViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<ConnectionsViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<SettingsViewModel>());
@@ -404,6 +591,7 @@ public partial class App : Application
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<SecurityCenterViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<P2PTrackerViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<NetworkMapViewModel>());
+        s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<NetworkOptimizerViewModel>());
 
         s.AddSingleton<StatusBarViewModel>();
         s.AddSingleton(sp => new MainViewModel(

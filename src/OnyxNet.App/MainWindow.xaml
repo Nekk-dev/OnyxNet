@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:OnyxNet.App.ViewModels"
         xmlns:views="clr-namespace:OnyxNet.App.Views"
-        Title="ONYXNET" Width="1360" Height="840" MinWidth="1100" MinHeight="680"
+        Title="ONYXNET" Icon="Assets/onyx.ico" Width="1360" Height="840" MinWidth="1100" MinHeight="680"
         Background="{StaticResource BackgroundBrush}" FontFamily="{StaticResource UiFont}"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
     <Window.Resources>
@@ -16,6 +16,7 @@
         <DataTemplate DataType="{x:Type vm:NetworkMapViewModel}"><views:NetworkMapView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:P2PTrackerViewModel}"><views:P2PTrackerView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:TrafficAnalyticsViewModel}"><views:TrafficAnalyticsView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:NetworkOptimizerViewModel}"><views:NetworkOptimizerView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView/></DataTemplate>
 
         <Style x:Key="NavItem" TargetType="ListBoxItem">

@@ -36,6 +36,9 @@ public interface IDialogService
 
     /// <summary>Lets the user choose where to save a file. Returns null when cancelled.</summary>
     string? PickSavePath(string suggestedName, string filter);
+
+    /// <summary>Lets the user choose an existing file to open. Returns null when cancelled.</summary>
+    string? PickOpenPath(string title, string filter);
 }
 
 /// <summary>Restarts ONYXNET with administrator rights, only when the user asks for a feature that needs it.</summary>

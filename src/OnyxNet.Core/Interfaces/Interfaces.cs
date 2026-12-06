@@ -283,3 +283,54 @@ public interface IFlowSummary
     FlowSummarySnapshot Snapshot(int top);
     void Reset();
 }
+
+public interface INetworkDiagnostics
+{
+    /// <summary>Measures loss, latency and jitter to the router and to public addresses and times DNS servers. Contacts external servers, so call it only after the user agreed.</summary>
+    Task<DiagnosticsReport> RunAsync(IProgress<string>? progress, CancellationToken ct);
+    IReadOnlyList<PingTarget> PlannedTargets();
+}
+
+public interface ISystemCommandRunner
+{
+    /// <summary>Runs a Windows PowerShell script. Values are passed through environment variables (never spliced into the script).</summary>
+    Task<CommandResult> RunPowerShellAsync(string script, IReadOnlyDictionary<string, string>? environment, CancellationToken ct);
+}
+
+/// <summary>Read/write access to the HKEY_LOCAL_MACHINE registry, paths relative to HKLM.</summary>
+public interface IMachineRegistry
+{
+    int? GetDword(string path, string name);
+    string? GetString(string path, string name);
+    void SetDword(string path, string name, int value);
+    void DeleteValue(string path, string name);
+    IReadOnlyList<string> GetSubKeyNames(string path);
+}
+
+/// <summary>Tests that keep the line busy or probe the path. They contact external servers, so callers ask the user first.</summary>
+public interface INetworkLoadTest
+{
+    /// <summary>Addresses and hosts that a bufferbloat run contacts (shown to the user before it starts).</summary>
+    IReadOnlyList<string> Contacts { get; }
+    Task<BufferbloatReport> RunBufferbloatAsync(IProgress<string>? progress, CancellationToken ct);
+    Task<MtuResult> RunMtuAsync(CancellationToken ct);
+}
+
+public interface INetworkTweaks
+{
+    // Snapshots: every setting ONYXNET can change, read before a change. Stored locally; exportable as a file.
+    Task<IReadOnlyList<SettingsSnapshot>> ListSnapshotsAsync(CancellationToken ct = default);
+    Task<SettingsSnapshot> CreateSnapshotAsync(string label, CancellationToken ct = default);
+    /// <summary>Puts every setting in the snapshot back (needs administrator rights).</summary>
+    Task<TweakResult> RestoreSnapshotAsync(SettingsSnapshot snapshot, CancellationToken ct = default);
+    /// <summary>Asks Windows to create a System Restore point. Fails with Windows' own reason when System Protection is off.</summary>
+    Task<TweakResult> CreateRestorePointAsync(CancellationToken ct = default);
+    /// <summary>Restarts the active network adapter (the connection drops for a few seconds). Needs administrator rights.</summary>
+    Task<TweakResult> RestartAdapterAsync(CancellationToken ct = default);
+
+    bool CanChangeSystem { get; }
+    string? ActiveAdapterName { get; }
+    Task<IReadOnlyList<TweakInfo>> ReadAsync(CancellationToken ct = default);
+    Task<TweakResult> ApplyAsync(string id, string? option, CancellationToken ct = default);
+    Task<TweakResult> RevertAsync(string id, CancellationToken ct = default);
+}

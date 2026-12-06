@@ -28,17 +28,29 @@ jobs:
         run: dotnet publish src/OnyxNet.App/OnyxNet.App.csproj -c Release -r win-x64 --self-contained false -o publish
       - name: Publish app (self-contained, win-x64, no .NET install needed)
         run: dotnet publish src/OnyxNet.App/OnyxNet.App.csproj -c Release -r win-x64 --self-contained true -o publish-standalone
+      - name: Check the exe icon is the ONYX NET icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $ico = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path "publish-standalone\OnyxNet.exe").Path)
+          $bmp = $ico.ToBitmap()
+          $hole = $bmp.GetPixel([int]($bmp.Width / 2), [int]($bmp.Height / 2))
+          $ring = $bmp.GetPixel([int]($bmp.Width / 2), [int]($bmp.Height * 0.22))
+          Write-Host "::notice title=icon::$($bmp.Width)x$($bmp.Height) icon; centre pixel R=$($hole.R) (dark expected), ring pixel R=$($ring.R) (light expected)"
+          if ($hole.R -gt 60 -or $ring.R -lt 150) { Write-Host "The exe does not carry the ONYX NET icon"; exit 1 }
       - name: UI self-test (opens every page, saves screenshots)
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "publish-standalone\OnyxNet.exe" -ArgumentList "--self-test" -PassThru
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "Self-test timed out"; $code = 1 } else { $code = $p.ExitCode }
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host "Self-test timed out"; $code = 1 } else { $code = $p.ExitCode }
           $dir = Join-Path $env:LOCALAPPDATA "ONYX\OnyxNet\selftest"
           if (Test-Path "$dir\selftest.log") {
             Get-Content "$dir\selftest.log"
             # Annotations make the result readable from the check run without downloading logs.
             $lines = @(Get-Content "$dir\selftest.log")
             foreach ($l in $lines | Where-Object { $_ -notmatch '^OK page ' }) { Write-Host "::notice title=selftest::$l" }
+            $opt = ($lines | Where-Object { $_ -match 'optimizer' }) -join ' | '
+            Write-Host "::notice title=selftest-optimizer::$opt"
             $ok = ($lines | Where-Object { $_ -match '^OK page ' }).Count
             Write-Host "::notice title=selftest-pages::$ok pages opened without errors"
           } else { Write-Host "No self-test log was written" }

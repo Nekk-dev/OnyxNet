@@ -7,6 +7,7 @@
     <AssemblyName>OnyxNet</AssemblyName>
     <RootNamespace>OnyxNet.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\onyx.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
@@ -28,6 +29,7 @@
 
   <ItemGroup>
     <None Include="Assets\onyx-logo.svg" />
+    <Resource Include="Assets\onyx.ico" />
   </ItemGroup>
 
 </Project>

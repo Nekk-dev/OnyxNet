@@ -23,6 +23,12 @@ public sealed class DialogService : IDialogService
         return dlg.ShowDialog(Application.Current.MainWindow) == true ? dlg.FileName : null;
     }
 
+    public string? PickOpenPath(string title, string filter)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
+        return dlg.ShowDialog(Application.Current.MainWindow) == true ? dlg.FileName : null;
+    }
+
     public string? PickSavePath(string suggestedName, string filter)
     {
         var dlg = new Microsoft.Win32.SaveFileDialog { FileName = suggestedName, Filter = filter, OverwritePrompt = true };
