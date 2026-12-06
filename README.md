@@ -55,7 +55,7 @@ for individual actions that need it, after an explanation and explicit confirmat
 
 * UDP: Windows reports only the *local* endpoint of a bound UDP socket. ONYXNET never shows a remote peer for UDP. Observed remote UDP endpoints will need ETW/WFP/optional packet capture (later phase).
 * "First Observed" is when ONYXNET first saw the connection, not the OS creation time. Connections that existed before the app started show the app's first reading.
-* The scanner is a TCP connect scan: closed and filtered ports look the same, no banners are read, and the service name is only the typical use of the port number.
+* The scanner is a TCP connect scan: closed (refused) and filtered (no answer) are told apart only when the answer arrives before the timeout, and Windows can take about two seconds to report a refused connection to its own addresses, so scanning this computer with a short timeout can show closed ports as "filtered / no answer". No banners are read, and the service name is only the typical use of the port number.
 * Device discovery only lists what Windows has recently communicated with; the probe helps but cannot find devices that ignore ARP. Hostnames come from reverse DNS on your own network and are often missing.
 * The external reachability test is not implemented. Firewall rule reading uses COM and has not been run on Windows by the author.
 * Signature info reads the *embedded* Authenticode signature only. It does not verify the file hash and does not see catalog-signed files (most Windows system binaries).

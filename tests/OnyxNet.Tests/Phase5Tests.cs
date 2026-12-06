@@ -407,7 +407,9 @@ public class ScanStateTests
         var closed = ((IPEndPoint)closedSocket.LocalEndpoint).Port;
         closedSocket.Stop();
 
-        var summary = await new PortScanner().ScanAsync([IPAddress.Loopback], [open, closed], TimeSpan.FromSeconds(1), 2, null, CancellationToken.None);
+        // Windows retries a refused loopback connection for about two seconds before reporting it, so a short timeout would
+        // (correctly) classify the closed port as "no answer". Give it enough time to see the refusal.
+        var summary = await new PortScanner().ScanAsync([IPAddress.Loopback], [open, closed], TimeSpan.FromSeconds(6), 2, null, CancellationToken.None);
         listener.Stop();
 
         Assert.Equal(2, summary.Results.Count);
