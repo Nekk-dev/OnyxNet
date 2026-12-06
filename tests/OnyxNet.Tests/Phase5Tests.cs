@@ -381,6 +381,28 @@ public class SecurityMonitorTests
     }
 
     [Fact]
+    public async Task Alert_sensitivity_hides_lower_risk_alerts_and_brings_them_back()
+    {
+        var (svc, conn, _, _) = Create();
+        var snapshot = SecurityFixtures.Snapshot(
+            SecurityFixtures.Established("putty", @"C:\putty.exe", "203.0.113.9", 23),                    // Medium
+            SecurityFixtures.Established("mail", @"C:\mail.exe", "198.51.100.2", 143, localPort: 50002, pid: 202)); // Low
+        conn.Latest = snapshot;
+        await svc.EvaluateAsync(snapshot, SecurityFixtures.Now, true, default);
+        Assert.Equal(2, svc.Alerts.Count(a => a.IsActive));
+
+        await svc.SetMinimumRiskAsync(RiskLevel.Medium);
+        Assert.Equal(RiskLevel.Medium, svc.MinimumRisk);
+        Assert.Equal([RiskLevel.Medium], svc.Alerts.Where(a => a.IsActive).Select(a => a.Finding.Risk));
+
+        await svc.SetMinimumRiskAsync(RiskLevel.High);
+        Assert.DoesNotContain(svc.Alerts, a => a.IsActive);
+
+        await svc.SetMinimumRiskAsync(RiskLevel.Low);
+        Assert.Equal(2, svc.Alerts.Count(a => a.IsActive));
+    }
+
+    [Fact]
     public async Task Clear_history_removes_everything_and_re_evaluates()
     {
         var (svc, conn, repo, _) = Create();
@@ -426,6 +448,7 @@ public class ProcessTrafficMonitorTests
         public bool Started, Disposed;
         public Exception? FailWith;
         public event Action<NetworkBytes>? BytesTransferred;
+        public event Action<NetworkFlow>? FlowObserved;
         public void Start() { if (FailWith is not null) throw FailWith; Started = true; }
         public void Raise(int pid, int bytes, bool send) => BytesTransferred?.Invoke(new NetworkBytes(pid, bytes, send));
         public void Dispose() => Disposed = true;

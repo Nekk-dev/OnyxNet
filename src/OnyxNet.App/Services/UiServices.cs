@@ -30,6 +30,12 @@ public interface IDialogService
     bool Confirm(string title, string message, string confirmText, IEnumerable<DialogField>? fields = null, string? command = null);
 
     void Show(string title, string message, IEnumerable<DialogField>? fields = null);
+
+    /// <summary>Lets the user pick a program file. Returns null when cancelled.</summary>
+    string? PickExecutable();
+
+    /// <summary>Lets the user choose where to save a file. Returns null when cancelled.</summary>
+    string? PickSavePath(string suggestedName, string filter);
 }
 
 /// <summary>Restarts ONYXNET with administrator rights, only when the user asks for a feature that needs it.</summary>

@@ -6,60 +6,54 @@ Network Intelligence & Security Monitoring for Windows, part of the ONYX softwar
 Windows 10/11 desktop app: C# / .NET 10, WPF, MVVM, SQLite. Runs as the current user; elevation is requested only
 for individual actions that need it, after an explanation and explicit confirmation.
 
-## Status (version 1.0.0, in development)
+## Status (version 1.0.0)
 
 | Area | State |
 | --- | --- |
 | Phase 1 – Foundation (solution, design system, shell, navigation, status bar, DI, logging, SQLite) | Implemented |
 | Phase 2 – Connection engine (TCP/UDP, IPv4/IPv6, PID mapping, process details, Connections UI, filters, details) | Implemented |
-| Phase 3 – Port Inspector and Devices (local ports, LAN scanner, exposure overview, device discovery and history) | Implemented, see below |
-| Phase 4 – Traffic Analytics (adapter throughput, history, retention) | Implemented, see below |
-| Phase 5 – Security Center (rule-based alerts, firewall state) | Implemented, see below |
-| Phase 6 – Network Map and P2P Tracker | Not started |
-| Phase 7 – Installer, signing, release | Not started |
+| Phase 3 – Port Inspector and Devices | Implemented |
+| Phase 4 – Traffic Analytics | Implemented |
+| Phase 5 – Security Center | Implemented |
+| Phase 6 – Network Map and P2P Tracker | Implemented, see below |
+| Phase 7 – Settings, installer, signing, documentation | Settings, installer script and documentation implemented. **Not code-signed** (needs a certificate, see `docs/RELEASING.md`) |
+
+All nine pages are real. Where something needs administrator rights, a later phase, or data Windows does not provide, the page says so instead of showing numbers. User documentation is in [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md); privacy and security notes in [`docs/PRIVACY-AND-SECURITY.md`](docs/PRIVACY-AND-SECURITY.md); design in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); building, installer and signing in [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ### What works today
 
 * Navigation across all nine pages, bottom status bar driven by real engine state (Ready / Monitoring / Paused / Limited permissions / Error, privilege level, version, engine status).
 * **Connections**: TCP (IPv4 + IPv6) with owning PID, all TCP states, UDP bound endpoints. Search by process/PID/path, IP, port; filter by protocol, state, application, local vs external. Detail panel with process path, embedded-signature info, first-observed time, on-demand reverse DNS, copy actions, open location, process details, trusted list, and firewall rule creation (explicit confirmation + UAC).
-* **Dashboard**: active connections, listening ports, connections over time, TCP/UDP split, connections per application and a recent-activity feed, all from live data. Statistics that need later phases are labelled "Unavailable".
-* **Settings**: refresh interval (persisted, applied live), trusted process list, data/log locations, engine and privilege status. Everything else is labelled "Not available in this version".
+* **Dashboard**: active connections, listening ports, devices, download/upload speed, security alerts, connections over time, TCP/UDP split, connections per application and a recent-activity feed, all from live data.
+* **Port Inspector**: local ports, LAN port scanner (every checked port with its state and an action menu, public targets after a per-scan confirmation, enforced limits), exposure overview.
+* **Devices**: discovery from the Windows neighbor table, optional ICMP probe, device history, trust marks.
+* **Traffic Analytics**: adapter throughput, history (last hour / 24 hours / 7 days / 30 days, daily usage), per-application traffic, traffic by protocol and by remote address (administrator, in memory only).
+* **Security Center**: seven explainable rules with risk, evidence and next step; alert sensitivity setting.
+* **Network Map** (new): this PC in the middle, the router and LAN devices on an inner ring, remote hosts from the TCP connection table on outer rings, grouped by program. Live updates (nodes glide instead of jumping), zoom with the wheel and buttons, drag to pan, double click to fit, click a node for details (address, programs, connections, open in Connections or Devices), filters for protocol, program, local network and external hosts, pause and resume. Only observed data is drawn.
+* **P2P Tracker** (new): choose a running program (or browse for an `.exe`) and track the network endpoints it uses. Remote IP, port, protocol, first seen, duration, bytes down/up, how the endpoint was seen, classification (Possible Direct P2P, Dedicated Server, Relay, Unknown) with a confidence and a written reason. Sessions are saved locally (program, start, end, duration, endpoint count, TCP/UDP distribution, bytes) and can be exported as CSV or deleted.
+* **Settings**: General (start with Windows), Appearance (interface size), Monitoring (refresh interval, per-application trace status), Security (alert sensitivity, trusted programs and devices), Privacy (Privacy Mode, retention for traffic, game sessions and alerts, export traffic history, delete all stored history), Notifications, Advanced (debug logging, database size and compaction, data and log folders, version, engine and privilege status).
+* `OnyxNet.exe --self-test` opens every page, saves screenshots, exercises the engines and settings and exits non-zero on failure. CI runs it on Windows, elevated.
 
-### Phase 3 additions
+### Phase 6 notes (Network Map and P2P Tracker)
 
-* **Port Inspector**: *Local Ports* (listening TCP, bound UDP, established connections, with a binding/reachability column and filters for protocol, IP version, port, process, state); *LAN Port Scanner* (adapter and subnet selection, private-range targets by default, TCP connect checks, conservative defaults, progress, cancel, CSV export, explicit authorization checkbox); *Exposure Overview* (potentially exposed services, read-only firewall rules relevant to listening services, interfaces, gateway, DNS, public IP on request).
-* **Devices**: discovery from the Windows neighbor table (`GetIpNetTable2`, IPv4 ARP and IPv6 Neighbor Discovery), optional ICMP probe of the local subnet, device history in SQLite, events for new / available again / disappeared / IP changed, trust marks, remove history. Device types are only set with evidence (default gateway, this computer).
-* **Dashboard**: *Connected Devices* now shows real data, and device events appear in the activity feed.
-* Vendor names need the IEEE `oui.csv` placed in the data folder (not bundled); randomized (locally administered) MAC addresses are labeled instead of guessed.
-* `OnyxNet.exe --self-test` opens every page, saves screenshots and exits non-zero on failure. CI runs it on Windows.
-
-### Phase 4 additions
-
-* **Traffic engine** (`OnyxNet.Traffic`): once per second it reads the byte counters of every active, non-loopback adapter (`NetworkInterface.GetIPStatistics`, 64-bit counters from `GetIfEntry2`) and computes download/upload rates and session totals. No administrator rights are needed. A counter that goes backwards (adapter reset) or a gap longer than 10 s (sleep) re-baselines instead of producing a spike.
-* **Traffic Analytics** page: live download/upload, session totals, last 5 minutes charts, per-adapter table, and history for the last hour / 24 hours / 7 days / 30 days (per-minute totals in SQLite, grouped in local time). Periods in which ONYXNET was not running show "—", not zero.
-* **Dashboard**: download and upload speed tiles and charts are now real. The stat cards wrap to two rows on narrow windows.
-* **Settings**: traffic history retention (7 / 30 / 90 days, 1 year) and "Clear traffic history".
-* **Port scanner**: the *Start scan* button is always clickable; a missing authorization tick is explained when you click. Public IPv4 targets can be scanned after an extra per-scan confirmation (up to 256 addresses, at most 16 connections at a time, timeout of at least 1.5 s). Multicast, broadcast and reserved addresses are never scanned. The limits are enforced in the scanner, not only in the UI.
-* Database schema version 3 (unique per-minute bucket index).
-
-### Phase 5 additions and fixes
-
-* **Security Center** (`OnyxNet.Security`): seven explainable rules (Windows Firewall off per profile, sensitive services such as Telnet / FTP / Remote Desktop / VNC / databases reachable from the network, new listening ports, unencrypted Telnet / FTP / POP3 / IMAP to the internet, programs talking to the internet from temp or Downloads folders, one process connected to 100+ different hosts, new devices on the network). Every alert shows why it was raised, what was observed and a suggested next step, with risk Low / Medium / High. Alerts can be acknowledged, dismissed, restored, copied, opened in Connections or Devices, and a program can be trusted. History is stored 30 days in SQLite. The page lists every rule ("What does ONYXNET check?"). It is read only: nothing is blocked, stopped or changed automatically, and alerts are not malware verdicts.
-* **Per-application traffic** (Traffic Analytics): bytes sent and received per program from the Windows kernel network trace (ETW, via `Microsoft.Diagnostics.Tracing.TraceEvent`). Windows only allows this to administrators, so the page offers "Enable (restart as administrator)" after an explanation and confirmation. As a standard user the page says it is off and shows no per-application numbers. Only byte counts per process are kept (history is stored per program name); no addresses or content. The Windows CI self-test runs elevated and checks that the test download is attributed to the app's own process.
-* **Port scanner**: results now list every checked port with its state (open, closed = refused, filtered / no answer, unreachable), with an "Open ports only" switch. Each row has an action menu: port info, rescan the host, scan the whole /24 network, find other hosts with that port open, show devices, copy. CSV export includes all states.
-* **Buttons**: text colour on primary and disabled buttons was overridden by the global text style (white on white); fixed in the button templates. Dark context menus were added.
+* **P2P classification is a heuristic.** It looks at the remote port, the protocol, whether data moved both ways, how long the endpoint was seen and how many similar endpoints the program uses at the same time. Examples: STUN/TURN ports suggest a relay; TCP to port 443 suggests a central service; many simultaneous high-port UDP partners with traffic both ways suggest peer-to-peer. Confidence never exceeds 85%, and a relay or VPN cannot be seen through. The page says "possible". It never identifies a person, never looks up who owns an address, and never contacts the endpoint.
+* **UDP peers need administrator rights.** Windows lists no remote address for a UDP socket. With ONYXNET running as administrator, the kernel network trace reports each packet's remote endpoint, which gives UDP peers and byte counts. As a standard user the tracker shows TCP peers only and says so, with a button to restart as administrator after confirmation.
+* The Network Map cannot draw UDP peers (same reason) and does not guess locations or network paths. Geolocation is **not available in this version**.
+* Privacy Mode hides the host part of remote addresses in the P2P Tracker, Network Map and Traffic Analytics (screen sharing). It changes the display only.
 
 ### Honest limits
 
 * Adapter traffic is measured from interface counters and is per **adapter**. Per-application traffic needs ONYXNET to run as administrator (see above) and has not been run on a real Windows desktop by the author, only in the CI self-test. Traffic that passes through more than one adapter (for example a VPN over Wi-Fi) is counted on each of them.
 
-* UDP: Windows reports only the *local* endpoint of a bound UDP socket. ONYXNET never shows a remote peer for UDP. Observed remote UDP endpoints will need ETW/WFP/optional packet capture (later phase).
+* UDP: Windows reports only the *local* endpoint of a bound UDP socket, so Connections and the Network Map never show a remote peer for UDP. UDP peers appear in the P2P Tracker and in Traffic Analytics only when ONYXNET runs as administrator (kernel network trace).
+* Geolocation of addresses is not implemented. There is no tray icon and no Windows toast notifications. The interface is English only and has one (dark) theme.
+* The installer and its silent install/uninstall are exercised on the Windows CI runner only. The installer and the program are unsigned.
 * "First Observed" is when ONYXNET first saw the connection, not the OS creation time. Connections that existed before the app started show the app's first reading.
 * The scanner is a TCP connect scan: closed (refused) and filtered (no answer) are told apart only when the answer arrives before the timeout, and Windows can take about two seconds to report a refused connection to its own addresses, so scanning this computer with a short timeout can show closed ports as "filtered / no answer". No banners are read, and the service name is only the typical use of the port number.
 * Device discovery only lists what Windows has recently communicated with; the probe helps but cannot find devices that ignore ARP. Hostnames come from reverse DNS on your own network and are often missing.
 * The external reachability test is not implemented. Firewall rule reading uses COM and has not been run on Windows by the author.
 * Signature info reads the *embedded* Authenticode signature only. It does not verify the file hash and does not see catalog-signed files (most Windows system binaries).
-* Per-connection and per-process traffic counters are not collected.
+* Traffic by remote address is kept in memory for the current run (top 5000 hosts) and is never saved, on purpose.
 * The firewall rule action and the UI have been compiled but **not yet run on Windows** by the author of this change; see Verification.
 
 ## Architecture
@@ -72,9 +66,12 @@ src/
   OnyxNet.Storage   SQLite (Microsoft.Data.Sqlite), forward-only migrations, repositories
   OnyxNet.Security  Rule engine and alert monitor
   OnyxNet.Traffic   Traffic engine: adapter rates, history buffering, per-process ETW source
-  OnyxNet.P2P       (empty for now – Phase 6)
+  OnyxNet.P2P       P2P tracker service and endpoint classifier
 tests/
-  OnyxNet.Tests     xUnit: table parsers, filter engine, monitor, storage
+  OnyxNet.Tests     xUnit: table parsers, filter engine, monitor, storage, scanner, traffic, security, P2P, map
+installer/          Inno Setup script
+scripts/            sign.ps1 (code signing, only with a supplied certificate)
+docs/               user guide, architecture, privacy and security, releasing
 ```
 
 * One `PeriodicTimer`-style loop polls `GetExtendedTcpTable` / `GetExtendedUdpTable` (v4 + v6); no thread per connection.
@@ -97,5 +94,10 @@ The WPF project can be *compiled* on Linux/macOS (`EnableWindowsTargeting`), but
 
 ## Verification
 
-* Linux: build of the whole solution, 35 unit tests (parsers, filters, monitor logic, SQLite), and a win-x64 `dotnet publish` (produces `OnyxNet.exe` and `e_sqlite3.dll`).
-* Needs a Windows run: window rendering, live connection reading, process path resolution, signature check, firewall rule action, dark title bar.
+Checked automatically (Linux build and the Windows CI run of the latest commit on PR #5):
+
+* 185 unit tests: parsers, filters, monitors, storage and migrations, scanner, traffic maths, security rules and sensitivity, P2P classifier and tracker, session repository, network map builder and layout, flow summary.
+* On a real Windows runner, elevated, `OnyxNet.exe --self-test`: all nine pages open without errors and are screenshotted; the connection and traffic engines deliver data; the security engine reads the firewall; the kernel network trace attributes a real download to the app's own process (549,520 B received from the HTTPS peer for a 539,432 B page) and shows a UDP datagram to 1.1.1.1:53 as a UDP peer in the P2P Tracker; a P2P session is saved and read back; traffic by protocol and remote address is filled; *Start with Windows* is turned on, read back and off; interface size 125% is applied; alert sensitivity "High only" leaves only high alerts active; the database is compacted.
+* The installer builds (Inno Setup), installs silently, the program is present, and it uninstalls silently.
+
+**Not verified:** the new pages have been opened and screenshotted on the CI runner, but not looked at or used on a real desktop by the author (classification of a real peer-to-peer game, the look of the map with many nodes, zoom and pan by hand, the file dialogs). The firewall rule creation action, the code-signing script (no certificate), and the visual match to ONYXWARE (no screenshots were provided) have not been verified.

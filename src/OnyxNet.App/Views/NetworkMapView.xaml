@@ -1,0 +1,156 @@
+<UserControl x:Class="OnyxNet.App.Views.NetworkMapView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:OnyxNet.App.Controls">
+    <UserControl.Resources>
+        <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Padding" Value="12,7"/>
+        </Style>
+        <Style x:Key="MapButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="FontSize" Value="16"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <Grid Margin="36,30,36,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid>
+                <StackPanel>
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource PageHeading}"/>
+                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+                </StackPanel>
+                <Button HorizontalAlignment="Right" VerticalAlignment="Bottom" Command="{Binding TogglePauseCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Setter Property="Content" Value="Pause updates"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding IsPaused}" Value="True"><Setter Property="Content" Value="Resume updates"/></DataTrigger></Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </Grid>
+            <Rectangle Grid.Row="1" Style="{StaticResource Divider}" Margin="0,18,0,14"/>
+
+            <!-- Filters -->
+            <Grid Grid.Row="2" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="200"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <ComboBox ItemsSource="{Binding ProtocolOptions}" SelectedItem="{Binding SelectedProtocol}" Margin="0,0,8,0"/>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding ProcessOptions}" SelectedItem="{Binding SelectedProcess}" Margin="0,0,16,0"/>
+                <CheckBox Grid.Column="2" Content="Local network" IsChecked="{Binding ShowLan}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                <CheckBox Grid.Column="3" Content="External hosts" IsChecked="{Binding ShowExternal}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                <Button Grid.Column="4" Content="Reset filters" Command="{Binding ResetFiltersCommand}"/>
+                <TextBlock Grid.Column="5" Text="{Binding Summary}" Style="{StaticResource Secondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+
+            <!-- Map -->
+            <Border Grid.Row="3" Style="{StaticResource Panel}" Padding="0" ClipToBounds="True">
+                <Grid>
+                    <ctl:NetworkMapCanvas x:Name="Map" Graph="{Binding Graph}" SelectedId="{Binding SelectedNodeId, Mode=TwoWay}"/>
+
+                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12">
+                        <Button Style="{StaticResource MapButton}" Content="+" ToolTip="Zoom in (or use the mouse wheel)" Click="OnZoomIn"/>
+                        <Button Style="{StaticResource MapButton}" Content="−" ToolTip="Zoom out" Click="OnZoomOut"/>
+                        <Button Style="{StaticResource MapButton}" Content="⤢" ToolTip="Fit the map to the window (double click also works)" Click="OnFit"/>
+                    </StackPanel>
+
+                    <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,12">
+                        <TextBlock Text="Drag to move · wheel to zoom · click a node for details" Style="{StaticResource Muted}"/>
+                        <TextBlock Text="Solid line: connection observed   ·   dashed line: neighbor on the local network" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <TextBlock Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12"
+                               Text="{Binding PauseText}" Visibility="{Binding IsPaused, Converter={StaticResource BoolToVisibility}}" Foreground="{StaticResource WarningBrush}"/>
+
+                    <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0" Padding="16,9" Background="#E6E6E6"
+                            Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}">
+                        <TextBlock Text="{Binding Toast}" Foreground="#0A0A0A" FontWeight="SemiBold" TextTrimming="None"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <TextBlock Grid.Row="4" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,10,0,0">
+                <Run Text="The map shows only what this computer observed: its TCP connections, the neighbor table and the router address. Remote hosts are placed by program, not by location; ONYXNET does not guess where an address is, and geolocation is not available in this version."/>
+                <Run Text="{Binding Note, StringFormat=' {0}'}" Foreground="{StaticResource WarningBrush}"/>
+            </TextBlock>
+        </Grid>
+
+        <!-- Node details -->
+        <Border Grid.Column="1" Width="340" Background="{StaticResource SecondaryBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1,0,0,0" Visibility="{Binding SelectedNode, Converter={StaticResource NullToCollapsed}}">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid Margin="22,24,16,12">
+                    <StackPanel Margin="0,0,34,0">
+                        <TextBlock Text="{Binding NodeKindText}" Style="{StaticResource Muted}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding SelectedNode.Label}" Style="{StaticResource SectionHeading}" FontSize="16" TextWrapping="Wrap" TextTrimming="None" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="8,3" BorderThickness="0" ToolTip="Close" Command="{Binding CloseDetailCommand}"/>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="22,0,16,0">
+                    <StackPanel>
+                        <TextBlock Text="ADDRESS" Style="{StaticResource FieldLabel}" Margin="0,4,0,2"/>
+                        <TextBlock Text="{Binding NodeAddress}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="DETAILS" Style="{StaticResource FieldLabel}"
+                                   Visibility="{Binding SelectedNode.Detail, Converter={StaticResource NullToCollapsed}}"/>
+                        <TextBlock Text="{Binding SelectedNode.Detail}" Style="{StaticResource FieldValue}"
+                                   Visibility="{Binding SelectedNode.Detail, Converter={StaticResource NullToCollapsed}}"/>
+                        <TextBlock Text="PROGRAMS" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding NodePrograms}" Style="{StaticResource FieldValue}"/>
+                        <TextBlock Text="OBSERVED CONNECTIONS" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="{Binding SelectedNode.ConnectionCount}" Style="{StaticResource FieldValue}"/>
+                        <ItemsControl ItemsSource="{Binding SelectedConnections}" Margin="0,2,0,16">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Process}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Ports}" Style="{StaticResource Secondary}"/>
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Muted}">
+                                            <Run Text="{Binding Protocol, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding State, Mode=OneWay}"/><Run Text=" · since "/><Run Text="{Binding Since, Mode=OneWay}"/>
+                                        </TextBlock>
+                                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="2" Margin="22,12,16,20">
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,0,0,14"/>
+                    <Button Style="{StaticResource ActionButton}" Content="Open in Connections" Command="{Binding OpenConnectionCommand}"
+                            Visibility="{Binding CanOpenConnection, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Style="{StaticResource ActionButton}" Content="Open in Devices" Command="{Binding OpenDeviceCommand}"
+                            Visibility="{Binding CanOpenDevice, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Style="{StaticResource ActionButton}" Content="Copy address" Margin="0" Command="{Binding CopyAddressCommand}"
+                            Visibility="{Binding SelectedNode.Address, Converter={StaticResource NullToCollapsed}}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

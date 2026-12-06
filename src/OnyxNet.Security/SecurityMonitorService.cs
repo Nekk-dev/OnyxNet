@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OnyxNet.Core.Common;
 using OnyxNet.Core.Interfaces;
 using OnyxNet.Core.Models;
 
@@ -14,7 +15,6 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
     public static readonly TimeSpan MinEvaluationGap = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan FirewallEvery = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan TouchEvery = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
     private static readonly TimeSpan TrustedCacheFor = TimeSpan.FromSeconds(30);
 
     private readonly IConnectionMonitor _connections;
@@ -23,6 +23,9 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
     private readonly ITrustedItemStore _trusted;
     private readonly ISecurityAlertRepository _repo;
     private readonly ILogger<SecurityMonitorService> _log;
+    private readonly ISettingsStore? _settings;
+    private TimeSpan _retention = TimeSpan.FromDays(SettingKeys.DefaultAlertRetentionDays);
+    private volatile int _minRisk = (int)RiskLevel.Low;
     private readonly SecurityRuleEngine _engine = new();
 
     private readonly object _gate = new();
@@ -37,8 +40,9 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
     private bool _loaded;
 
     public SecurityMonitorService(IConnectionMonitor connections, IDeviceMonitor devices, IFirewallInspector firewall,
-        ITrustedItemStore trusted, ISecurityAlertRepository repo, ILogger<SecurityMonitorService> log)
+        ITrustedItemStore trusted, ISecurityAlertRepository repo, ILogger<SecurityMonitorService> log, ISettingsStore? settings = null)
     {
+        _settings = settings;
         _connections = connections;
         _devices = devices;
         _firewallInspector = firewall;
@@ -51,6 +55,7 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
     public FirewallSnapshot? Firewall => Volatile.Read(ref _firewall);
     public DateTimeOffset? LastEvaluated => _lastEval == DateTimeOffset.MinValue ? null : _lastEval;
     public IReadOnlyList<SecurityRuleInfo> Rules => _engine.Rules;
+    public RiskLevel MinimumRisk => (RiskLevel)_minRisk;
     public event EventHandler? AlertsChanged;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -82,8 +87,15 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
     private async Task LoadAsync(CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        await _repo.DeleteOlderThanAsync(now - Retention, ct).ConfigureAwait(false);
-        var stored = await _repo.LoadAsync(now - Retention, ct).ConfigureAwait(false);
+        if (_settings is not null)
+        {
+            if (int.TryParse(await _settings.GetAsync(SettingKeys.AlertRetentionDays, ct).ConfigureAwait(false), out var days))
+                _retention = TimeSpan.FromDays(Math.Clamp(days, SettingKeys.MinRetentionDays, SettingKeys.MaxRetentionDays));
+            if (Enum.TryParse<RiskLevel>(await _settings.GetAsync(SettingKeys.MinimumRisk, ct).ConfigureAwait(false), out var min) && Enum.IsDefined(min))
+                _minRisk = (int)min;
+        }
+        await _repo.DeleteOlderThanAsync(now - _retention, ct).ConfigureAwait(false);
+        var stored = await _repo.LoadAsync(now - _retention, ct).ConfigureAwait(false);
         lock (_gate)
         {
             foreach (var a in stored) _alerts[a.Finding.Key] = a with { IsActive = false };
@@ -113,7 +125,8 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
             _lastEval = now;
 
             var trusted = await GetTrustedAsync(now, ct).ConfigureAwait(false);
-            var findings = _engine.Evaluate(new SecurityContext(snapshot, trusted, Firewall));
+            var min = (RiskLevel)_minRisk;
+            var findings = _engine.Evaluate(new SecurityContext(snapshot, trusted, Firewall)).Where(f => f.Risk >= min).ToList();
             await ApplyFindingsAsync(findings, now, ct).ConfigureAwait(false);
         }
         finally { _evalLock.Release(); }
@@ -154,7 +167,8 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
             {
                 var a = _alerts[key];
                 // Device alerts are event-based and stay "active" until handled; rule alerts go inactive when the condition ends.
-                if (a.IsActive && !present.Contains(key) && !a.Finding.Key.StartsWith("DEV001|", StringComparison.Ordinal))
+                var belowSensitivity = a.Finding.Risk < (RiskLevel)_minRisk;
+                if (a.IsActive && (belowSensitivity || (!present.Contains(key) && !a.Finding.Key.StartsWith("DEV001|", StringComparison.Ordinal))))
                 {
                     _alerts[key] = a with { IsActive = false };
                     changed = true;
@@ -176,6 +190,7 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
                 if (device is { IsTrusted: true } or { IsThisComputer: true }) return;
                 var label = device?.Hostname ?? device?.PrimaryAddress ?? mac;
                 var finding = SecurityRuleEngine.NewDevice(mac, label, device?.Vendor, device?.RandomizedMac ?? false, device?.PrimaryAddress);
+                if (finding.Risk < (RiskLevel)_minRisk) return;
                 await _evalLock.WaitAsync().ConfigureAwait(false);
                 try { await ApplyFindingsExtraAsync(finding, e.Timestamp).ConfigureAwait(false); }
                 finally { _evalLock.Release(); }
@@ -217,6 +232,13 @@ public sealed class SecurityMonitorService : BackgroundService, ISecurityMonitor
         {
             _log.LogWarning(ex, "Firewall state could not be read");
         }
+    }
+
+    public async Task SetMinimumRiskAsync(RiskLevel level)
+    {
+        _minRisk = (int)level;
+        if (_settings is not null) await _settings.SetAsync(SettingKeys.MinimumRisk, level.ToString()).ConfigureAwait(false);
+        if (_connections.Latest is { } latest) await EvaluateAsync(latest, DateTimeOffset.UtcNow, force: true, CancellationToken.None).ConfigureAwait(false);
     }
 
     public async Task SetStatusAsync(string alertKey, AlertStatus status)

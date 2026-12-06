@@ -53,6 +53,7 @@ public sealed class ProcessTrafficMonitor : BackgroundService, IProcessTrafficMo
     public string? Detail { get { lock (_gate) return _detail; } }
     public IReadOnlyList<ProcessTraffic> Current => Volatile.Read(ref _current);
     public event EventHandler? Updated;
+    public event Action<NetworkFlow>? FlowObserved;
 
     private void SetState(ProcessTrafficState state, string? detail = null)
     {
@@ -75,6 +76,7 @@ public sealed class ProcessTrafficMonitor : BackgroundService, IProcessTrafficMo
         {
             var source = _sourceFactory();
             source.BytesTransferred += OnBytes;
+            source.FlowObserved += f => FlowObserved?.Invoke(f);
             source.Start();
             _source = source;
             _lastSample = DateTimeOffset.UtcNow;

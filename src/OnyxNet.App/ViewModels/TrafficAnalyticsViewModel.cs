@@ -66,6 +66,10 @@ public sealed partial class ProcessTrafficRowViewModel : ObservableObject
 
 public sealed record ProcessTotalRow(string Name, string Download, string Upload);
 
+public sealed record ProtocolRow(string Protocol, string Download, string Upload, string Share);
+
+public sealed record EndpointRow(string Address, string Download, string Upload, string Total);
+
 public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavigationAware
 {
     private readonly ITrafficMonitor _monitor;
@@ -75,13 +79,19 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
     private readonly IDialogService _dialogs;
     private readonly IProcessTrafficMonitor _processes;
     private readonly IElevationService _elevation;
+    private readonly IFlowSummary _flows;
+    private readonly IPrivacySettings _privacy;
+    private int _flowTick;
     private readonly Dictionary<int, ProcessTrafficRowViewModel> _processRows = new();
     private readonly Dictionary<string, AdapterTrafficRowViewModel> _byId = new(StringComparer.OrdinalIgnoreCase);
     private int _historyVersion;
+    private readonly System.ComponentModel.ICollectionView _processView;
 
     public TrafficAnalyticsViewModel(ITrafficMonitor monitor, ITrafficRepository repo, ISettingsStore settings, IUiDispatcher ui, IDialogService dialogs,
-        IProcessTrafficMonitor processes, IElevationService elevation)
+        IProcessTrafficMonitor processes, IElevationService elevation, IFlowSummary flows, IPrivacySettings privacy)
     {
+        _flows = flows;
+        _privacy = privacy;
         _monitor = monitor;
         _repo = repo;
         _settings = settings;
@@ -89,7 +99,12 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
         _dialogs = dialogs;
         _processes = processes;
         _elevation = elevation;
+        _processView = System.Windows.Data.CollectionViewSource.GetDefaultView(ProcessRows);
+        _processView.Filter = o => o is ProcessTrafficRowViewModel r
+            && (string.IsNullOrWhiteSpace(ProcessFilter) || r.Name.Contains(ProcessFilter.Trim(), StringComparison.OrdinalIgnoreCase)
+                || r.Path.Contains(ProcessFilter.Trim(), StringComparison.OrdinalIgnoreCase));
         _processes.Updated += (_, _) => _ui.Post(ApplyProcesses);
+        _privacy.Changed += (_, _) => _ui.Post(ApplyFlows);
         ApplyProcesses();
         _monitor.SnapshotUpdated += (_, s) => _ui.Post(() => Apply(s));
         if (_monitor.Latest is { } latest) Apply(latest);
@@ -104,6 +119,33 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
     public ObservableCollection<AdapterTotalRow> AdapterTotals { get; } = [];
     public ObservableCollection<ProcessTrafficRowViewModel> ProcessRows { get; } = [];
     public ObservableCollection<ProcessTotalRow> ProcessTotals { get; } = [];
+    public ObservableCollection<ProtocolRow> ProtocolRows { get; } = [];
+    public ObservableCollection<EndpointRow> EndpointRows { get; } = [];
+
+    [ObservableProperty] private string _processFilter = "";
+    [ObservableProperty] private string _flowNote = "";
+    partial void OnProcessFilterChanged(string value) => _processView.Refresh();
+
+    private void ApplyFlows()
+    {
+        if (!ProcessRunning)
+        {
+            ProtocolRows.Clear();
+            EndpointRows.Clear();
+            FlowNote = "";
+            return;
+        }
+        var snap = _flows.Snapshot(25);
+        var total = Math.Max(1, snap.Protocols.Sum(p => p.BytesDown + p.BytesUp));
+        ProtocolRows.Clear();
+        foreach (var p in snap.Protocols)
+            ProtocolRows.Add(new ProtocolRow(p.Protocol.ToString().ToUpperInvariant(), ByteFormat.Size(p.BytesDown), ByteFormat.Size(p.BytesUp),
+                ((p.BytesDown + p.BytesUp) * 100.0 / total).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture) + "%"));
+        EndpointRows.Clear();
+        foreach (var e in snap.TopEndpoints)
+            EndpointRows.Add(new EndpointRow(_privacy.Address(e.Address), ByteFormat.Size(e.BytesDown), ByteFormat.Size(e.BytesUp), ByteFormat.Size(e.BytesDown + e.BytesUp)));
+        FlowNote = $"Since ONYXNET started at {snap.Since.ToLocalTime():HH:mm}, {snap.EndpointCount:N0} remote address(es) seen. Kept in memory only and never saved.";
+    }
 
     // Per application (needs administrator)
     [ObservableProperty] private bool _processRequiresAdmin;
@@ -196,6 +238,8 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
             ProcessTrafficState.RequiresAdministrator => _processes.Detail ?? "Needs administrator rights.",
             _ => "Not running.",
         };
+
+        if (++_flowTick % 3 == 0 || ProtocolRows.Count == 0) ApplyFlows();
 
         var seen = new HashSet<int>();
         foreach (var p in _processes.Current)
