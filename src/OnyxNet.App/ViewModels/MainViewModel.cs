@@ -17,7 +17,7 @@ public sealed partial class MainViewModel : ObservableObject
         StatusBar = statusBar;
         Version = version;
 
-        // Order and titles match the product specification exactly.
+        // The nine pages of the product specification come first, in its order; the Network Optimizer was added later, before Settings.
         Items = new ObservableCollection<NavigationItem>
         {
             new(PageId.Dashboard, "Dashboard"),
@@ -28,6 +28,7 @@ public sealed partial class MainViewModel : ObservableObject
             new(PageId.SecurityCenter, "Security Center"),
             new(PageId.P2PTracker, "P2P Tracker"),
             new(PageId.TrafficAnalytics, "Traffic Analytics"),
+            new(PageId.NetworkOptimizer, "Network Optimizer"),
             new(PageId.Settings, "Settings"),
         };
 

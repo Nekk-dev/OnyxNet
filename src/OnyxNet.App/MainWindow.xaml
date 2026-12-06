@@ -16,6 +16,7 @@
         <DataTemplate DataType="{x:Type vm:NetworkMapViewModel}"><views:NetworkMapView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:P2PTrackerViewModel}"><views:P2PTrackerView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:TrafficAnalyticsViewModel}"><views:TrafficAnalyticsView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:NetworkOptimizerViewModel}"><views:NetworkOptimizerView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView/></DataTemplate>
 
         <Style x:Key="NavItem" TargetType="ListBoxItem">

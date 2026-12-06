@@ -16,9 +16,10 @@ for individual actions that need it, after an explanation and explicit confirmat
 | Phase 4 – Traffic Analytics | Implemented |
 | Phase 5 – Security Center | Implemented |
 | Phase 6 – Network Map and P2P Tracker | Implemented, see below |
+| Network Optimizer (added on request) | Implemented, see below |
 | Phase 7 – Settings, installer, signing, documentation | Settings, installer script and documentation implemented. **Not code-signed** (needs a certificate, see `docs/RELEASING.md`) |
 
-All nine pages are real. Where something needs administrator rights, a later phase, or data Windows does not provide, the page says so instead of showing numbers. User documentation is in [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md); privacy and security notes in [`docs/PRIVACY-AND-SECURITY.md`](docs/PRIVACY-AND-SECURITY.md); design in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); building, installer and signing in [`docs/RELEASING.md`](docs/RELEASING.md).
+All nine pages of the specification are real, plus the Network Optimizer. Where something needs administrator rights, a later phase, or data Windows does not provide, the page says so instead of showing numbers. User documentation is in [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md); privacy and security notes in [`docs/PRIVACY-AND-SECURITY.md`](docs/PRIVACY-AND-SECURITY.md); design in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); building, installer and signing in [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ### What works today
 
@@ -31,6 +32,7 @@ All nine pages are real. Where something needs administrator rights, a later pha
 * **Security Center**: seven explainable rules with risk, evidence and next step; alert sensitivity setting.
 * **Network Map** (new): this PC in the middle, the router and LAN devices on an inner ring, remote hosts from the TCP connection table on outer rings, grouped by program. Live updates (nodes glide instead of jumping), zoom with the wheel and buttons, drag to pan, double click to fit, click a node for details (address, programs, connections, open in Connections or Devices), filters for protocol, program, local network and external hosts, pause and resume. Only observed data is drawn.
 * **P2P Tracker** (new): choose a running program (or browse for an `.exe`) and track the network endpoints it uses. Remote IP, port, protocol, first seen, duration, bytes down/up, how the endpoint was seen, classification (Possible Direct P2P, Dedicated Server, Relay, Unknown) with a confidence and a written reason. Sessions are saved locally (program, start, end, duration, endpoint count, TCP/UDP distribution, bytes) and can be exported as CSV or deleted.
+* **Network Optimizer** (new): *measure first, then change only what can honestly help.* The test sends 20 pings to your router and to 1.1.1.1 and 8.8.8.8 (after you confirm, naming the addresses) and times the current and three public DNS servers; it reports loss, delay and jitter and says *where* a problem is (between the PC and the router, beyond the router, DNS) and when no PC setting can fix it. Run it again after a change to see the difference. The tweaks are listed under *Network Optimizer notes* below.
 * **Settings**: General (start with Windows), Appearance (interface size), Monitoring (refresh interval, per-application trace status), Security (alert sensitivity, trusted programs and devices), Privacy (Privacy Mode, retention for traffic, game sessions and alerts, export traffic history, delete all stored history), Notifications, Advanced (debug logging, database size and compaction, data and log folders, version, engine and privilege status).
 * `OnyxNet.exe --self-test` opens every page, saves screenshots, exercises the engines and settings and exits non-zero on failure. CI runs it on Windows, elevated.
 
@@ -40,6 +42,14 @@ All nine pages are real. Where something needs administrator rights, a later pha
 * **UDP peers need administrator rights.** Windows lists no remote address for a UDP socket. With ONYXNET running as administrator, the kernel network trace reports each packet's remote endpoint, which gives UDP peers and byte counts. As a standard user the tracker shows TCP peers only and says so, with a button to restart as administrator after confirmation.
 * The Network Map cannot draw UDP peers (same reason) and does not guess locations or network paths. Geolocation is **not available in this version**.
 * Privacy Mode hides the host part of remote addresses in the P2P Tracker, Network Map and Traffic Analytics (screen sharing). It changes the display only.
+
+### Network Optimizer notes
+
+* **Nothing is changed without administrator rights, your confirmation and a saved original.** Each change dialog shows the exact change, what it can't do and the risk. The original value is saved first (in the local database) and each tweak has *Restore original*; *Restore everything* undoes all of them. If a setting was changed outside ONYXNET afterwards, the old backup is discarded rather than restored over your change.
+* **What is offered:** DNS server (Cloudflare, Google or Quad9; only helps name lookups, not loss or ping, and the provider sees your lookups), adapter power saving (stops Windows from switching the adapter off; fixes only drops caused by that), TCP auto-tuning (puts it back to the Windows default *Normal* if something turned it down; never offers to turn it off), Nagle/delayed ACKs (advanced; most games use UDP, so usually no effect) and clearing the DNS cache.
+* **What is deliberately not offered:** "registry boosters", random TCP window or MTU numbers, network throttling or QoS registry hacks, disabling IPv6 or firewall services. They do nothing measurable on current Windows or can break things.
+* **What no setting here can fix:** packet loss on your provider's side, a congested route to a game server, or a weak Wi-Fi signal. The test tells you which of these you probably have. Ping tests use ICMP, which some networks answer more slowly than normal traffic: compare before and after, do not read them as exact game ping.
+* PowerShell scripts are fixed text; values (adapter index, DNS addresses, levels) are passed through environment variables and validated against fixed lists.
 
 ### Honest limits
 

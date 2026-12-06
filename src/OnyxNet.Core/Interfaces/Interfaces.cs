@@ -283,3 +283,35 @@ public interface IFlowSummary
     FlowSummarySnapshot Snapshot(int top);
     void Reset();
 }
+
+public interface INetworkDiagnostics
+{
+    /// <summary>Measures loss, latency and jitter to the router and to public addresses and times DNS servers. Contacts external servers, so call it only after the user agreed.</summary>
+    Task<DiagnosticsReport> RunAsync(IProgress<string>? progress, CancellationToken ct);
+    IReadOnlyList<PingTarget> PlannedTargets();
+}
+
+public interface ISystemCommandRunner
+{
+    /// <summary>Runs a Windows PowerShell script. Values are passed through environment variables (never spliced into the script).</summary>
+    Task<CommandResult> RunPowerShellAsync(string script, IReadOnlyDictionary<string, string>? environment, CancellationToken ct);
+}
+
+/// <summary>Read/write access to the HKEY_LOCAL_MACHINE registry, paths relative to HKLM.</summary>
+public interface IMachineRegistry
+{
+    int? GetDword(string path, string name);
+    string? GetString(string path, string name);
+    void SetDword(string path, string name, int value);
+    void DeleteValue(string path, string name);
+    IReadOnlyList<string> GetSubKeyNames(string path);
+}
+
+public interface INetworkTweaks
+{
+    bool CanChangeSystem { get; }
+    string? ActiveAdapterName { get; }
+    Task<IReadOnlyList<TweakInfo>> ReadAsync(CancellationToken ct = default);
+    Task<TweakResult> ApplyAsync(string id, string? option, CancellationToken ct = default);
+    Task<TweakResult> RevertAsync(string id, CancellationToken ct = default);
+}

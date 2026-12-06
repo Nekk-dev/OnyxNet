@@ -35,6 +35,10 @@ These are educated guesses from ports and traffic patterns; they cannot see thro
 
 **Traffic Analytics.** Adapter speeds and totals (no administrator needed), history for the last hour, 24 hours, 7 and 30 days (days show daily usage), per-application traffic with a name filter, and traffic by protocol and by remote address (administrator, memory only).
 
+**Network Optimizer.** Step 1, *Run test…*: after you confirm (the dialog lists every address contacted), ONYXNET sends 20 small pings to your router and to 1.1.1.1 and 8.8.8.8 and times your DNS server plus Cloudflare, Google and Quad9. You get loss, minimum/average/maximum delay and jitter, a plain-language reading of *where* a problem is, and (from the second run) the change since the previous run. Step 2 lists the tweaks. Each card says what it does, **what it can't do**, the risk, the current value and the exact change. Changing needs administrator rights (use *Restart as administrator*), asks you to confirm, and saves the original first. *Restore original* puts one back; *Restore everything…* undoes all of them. Changes to adapter power saving take effect after the adapter is disabled and enabled again, or after a restart.
+
+If the test shows loss between your PC and the router, the cause is usually Wi-Fi signal or the cable; if the loss starts beyond the router, it is your line or provider. No setting in ONYXNET fixes those, and the page says so.
+
 **Settings.** General (start with Windows), Appearance (interface size 90–150%), Monitoring (refresh interval; per-application trace status), Security (alert sensitivity, trusted programs and devices), Privacy (Privacy Mode, retention, export traffic history, delete all stored history), Notifications (not available in this version), Advanced (debug logging, database size and compaction, data and log folders).
 
 ## Where your data is

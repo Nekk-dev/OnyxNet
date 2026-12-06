@@ -12,6 +12,7 @@ public enum PageId
     SecurityCenter,
     P2PTracker,
     TrafficAnalytics,
+    NetworkOptimizer,
     Settings,
 }
 
