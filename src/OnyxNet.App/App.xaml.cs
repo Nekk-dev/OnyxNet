@@ -279,7 +279,33 @@ public partial class App : Application
         await RoundTripAsync("nagle", null);
         await RoundTripAsync("nicpower", null);
         // Adapter driver settings are changed with -NoRestart, so the runner's connection is not interrupted.
-        foreach (var id in new[] { "ifmod", "eee", "rss", "rxbuf" }) await RoundTripAsync(id, null);
+        foreach (var id in new[] { "ifmod", "eee", "rxbuf" }) await RoundTripAsync(id, null);
+
+        // RSS is normally already on, so turn it off first (no adapter restart) to give the tweak something to repair, then leave it as found.
+        // This exercises the real Set-NetAdapterAdvancedProperty write and restore path.
+        if (tweaks.ActiveAdapterName is { } nic)
+        {
+            var env = new Dictionary<string, string> { ["ONYX_ADAPTER"] = nic };
+            const string read = "(Get-NetAdapterAdvancedProperty -Name $env:ONYX_ADAPTER -RegistryKeyword '*RSS' -ErrorAction Stop).RegistryValue";
+            var cur = await runner.RunPowerShellAsync(read, env, CancellationToken.None);
+            if (cur.Ok && cur.Output.Trim() == "1")
+            {
+                try
+                {
+                    var off = await runner.RunPowerShellAsync("Set-NetAdapterAdvancedProperty -Name $env:ONYX_ADAPTER -RegistryKeyword '*RSS' -RegistryValue 0 -NoRestart", env, CancellationToken.None);
+                    if (!off.Ok) _selfTestLog.Add("WARN could not prepare the RSS test: " + off.Error);
+                    else await RoundTripAsync("rss", null);
+                }
+                finally
+                {
+                    await runner.RunPowerShellAsync("Set-NetAdapterAdvancedProperty -Name $env:ONYX_ADAPTER -RegistryKeyword '*RSS' -RegistryValue 1 -NoRestart", env, CancellationToken.None);
+                    var now = (await runner.RunPowerShellAsync(read, env, CancellationToken.None)).Output.Trim();
+                    _selfTestLog.Add(now == "1" ? "OK optimizer RSS left as found (on)" : $"FAIL optimizer RSS not back on (value '{now}')");
+                    if (now != "1") _selfTestFailures++;
+                }
+            }
+            else _selfTestLog.Add($"SKIP optimizer RSS write test: value is '{cur.Output.Trim()}' ({cur.Error})");
+        }
         await RoundTripAsync("dns", "cloudflare", () => Task.FromResult(DnsState()));
 
         // TCP auto-tuning: put it into a restricted state through PowerShell first so the tweak has something to repair, then leave it as found.
