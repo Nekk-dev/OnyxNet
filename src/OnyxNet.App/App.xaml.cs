@@ -15,6 +15,7 @@ using OnyxNet.Network.Devices;
 using OnyxNet.Network.Ports;
 using OnyxNet.Network.Native;
 using OnyxNet.Network.Platform;
+using OnyxNet.Security;
 using OnyxNet.Storage;
 using OnyxNet.Traffic;
 using OnyxNet.Storage.Repositories;
@@ -122,6 +123,8 @@ public partial class App : Application
                 ? $"OK traffic snapshot: {t.Adapters.Count} adapter(s)"
                 : "WARN no traffic snapshot (no active adapter or counters unreadable)");
 
+            await SelfTestSecurityAndPerAppTrafficAsync();
+
             foreach (var page in Enum.GetValues<PageId>())
             {
                 nav.NavigateTo(page);
@@ -153,6 +156,46 @@ public partial class App : Application
         _selfTestLog.Add(_selfTestFailures == 0 ? "SELF-TEST PASSED" : $"SELF-TEST FAILED ({_selfTestFailures})");
         File.WriteAllLines(Path.Combine(dir, "selftest.log"), _selfTestLog);
         Shutdown(_selfTestFailures == 0 ? 0 : 1);
+    }
+
+    /// <summary>Checks that the security engine ran and, when elevated (as on CI runners), that per-application traffic really sees this process' own download.</summary>
+    private async Task SelfTestSecurityAndPerAppTrafficAsync()
+    {
+        var security = _host!.Services.GetRequiredService<ISecurityMonitor>();
+        for (var i = 0; i < 40 && security.LastEvaluated is null; i++) await Task.Delay(250);
+        _selfTestLog.Add(security.LastEvaluated is null
+            ? "WARN security engine has not evaluated yet"
+            : $"OK security engine evaluated: {security.Alerts.Count} alert(s), firewall {(security.Firewall is { Available: true } fw ? string.Join("/", fw.Profiles.Select(p => p.Profile + "=" + (p.Enabled ? "on" : "off"))) : "unreadable: " + security.Firewall?.Error)}");
+
+        var status = _host.Services.GetRequiredService<IAppStatusService>();
+        var perApp = _host.Services.GetRequiredService<IProcessTrafficMonitor>();
+        if (status.Privilege != OnyxNet.Core.Models.PrivilegeLevel.Administrator)
+        {
+            _selfTestLog.Add($"SKIP per-application traffic needs administrator (state {perApp.State})");
+            return;
+        }
+
+        for (var i = 0; i < 40 && perApp.State is OnyxNet.Core.Models.ProcessTrafficState.Starting or OnyxNet.Core.Models.ProcessTrafficState.Stopped; i++) await Task.Delay(250);
+        if (perApp.State != OnyxNet.Core.Models.ProcessTrafficState.Running)
+        {
+            _selfTestLog.Add($"WARN per-application traffic not running: {perApp.State} {perApp.Detail}");
+            return;
+        }
+
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            var body = await http.GetByteArrayAsync("https://github.com/");
+            await Task.Delay(3000);
+            var own = perApp.Current.FirstOrDefault(p => p.ProcessId == Environment.ProcessId);
+            _selfTestLog.Add(own is { SessionBytesDown: > 0 }
+                ? $"OK per-application traffic saw this process: {own.SessionBytesDown:N0} B down, {own.SessionBytesUp:N0} B up (page was {body.Length:N0} B)"
+                : $"WARN per-application traffic did not attribute the test download to this process ({perApp.Current.Count} processes seen)");
+        }
+        catch (Exception ex)
+        {
+            _selfTestLog.Add("WARN could not run the per-application traffic check: " + ex.Message);
+        }
     }
 
     private static T? FindVisual<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject
@@ -214,9 +257,19 @@ public partial class App : Application
         s.AddSingleton<IFirewallInspector, FirewallInspector>();
         s.AddSingleton<IPublicIpLookup, PublicIpLookup>();
 
+        // Security engine (observes only)
+        s.AddSingleton<ISecurityAlertRepository, SecurityAlertRepository>();
+        s.AddSingleton<SecurityMonitorService>();
+        s.AddSingleton<ISecurityMonitor>(sp => sp.GetRequiredService<SecurityMonitorService>());
+        s.AddHostedService(sp => sp.GetRequiredService<SecurityMonitorService>());
+
         // Traffic engine
         s.AddSingleton<IInterfaceCounterReader, InterfaceCounterReader>();
         s.AddSingleton<ITrafficRepository, TrafficRepository>();
+        s.AddSingleton<Func<INetworkByteSource>>(_ => () => new EtwNetworkSource());
+        s.AddSingleton<ProcessTrafficMonitor>();
+        s.AddSingleton<IProcessTrafficMonitor>(sp => sp.GetRequiredService<ProcessTrafficMonitor>());
+        s.AddHostedService(sp => sp.GetRequiredService<ProcessTrafficMonitor>());
         s.AddSingleton<TrafficMonitorService>();
         s.AddSingleton<ITrafficMonitor>(sp => sp.GetRequiredService<TrafficMonitorService>());
         s.AddHostedService(sp => sp.GetRequiredService<TrafficMonitorService>());
@@ -224,6 +277,7 @@ public partial class App : Application
         // UI services
         s.AddSingleton<IUiDispatcher, UiDispatcher>();
         s.AddSingleton<IDialogService, DialogService>();
+        s.AddSingleton<IElevationService, ElevationService>();
         s.AddSingleton<INavigationService, NavigationService>();
 
         // Pages (singletons so filters, selection and history survive navigation)
@@ -236,12 +290,14 @@ public partial class App : Application
         s.AddSingleton<PortInspectorViewModel>();
         s.AddSingleton<DevicesViewModel>();
         s.AddSingleton<TrafficAnalyticsViewModel>();
+        s.AddSingleton<SecurityCenterViewModel>();
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DashboardViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<ConnectionsViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<SettingsViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<PortInspectorViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DevicesViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<TrafficAnalyticsViewModel>());
+        s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<SecurityCenterViewModel>());
         foreach (var page in NotAvailablePageViewModel.CreateAll())
             s.AddSingleton<PageViewModelBase>(page);
 

@@ -106,9 +106,34 @@
             <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
                 <StackPanel>
                     <TextBlock Text="Traffic per application" Style="{StaticResource SectionHeading}" FontSize="14"/>
-                    <TextBlock Text="Not available in this version" Foreground="{StaticResource WarningBrush}" Margin="0,8,0,4"/>
-                    <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None"
-                               Text="Windows only reports bytes per application through event tracing (ETW), which requires administrator rights. ONYXNET runs as a standard user and does not estimate per-application usage, so no per-application numbers are shown. The Connections page shows which applications currently have open connections."/>
+                    <TextBlock Text="{Binding ProcessStatusText}" Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None" Margin="0,6,0,0"/>
+
+                    <StackPanel Visibility="{Binding ProcessRequiresAdmin, Converter={StaticResource BoolToVisibility}}" Margin="0,10,0,0">
+                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None"
+                                   Text="Windows tells only administrators how much each program sends and receives. If you want this, ONYXNET can restart with administrator rights after you confirm. Until then no per-application numbers are shown and none are estimated."/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="Enable (restart as administrator)…" Command="{Binding EnableProcessTrafficCommand}"
+                                HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding ProcessToast}" Style="{StaticResource Secondary}" Margin="0,8,0,0" TextWrapping="Wrap" TextTrimming="None"
+                               Visibility="{Binding ProcessToast, Converter={StaticResource NullToCollapsed}}"/>
+
+                    <StackPanel Visibility="{Binding ProcessRunning, Converter={StaticResource BoolToVisibility}}" Margin="0,10,0,0">
+                        <DataGrid ItemsSource="{Binding ProcessRows}" Height="260">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="180"/>
+                                <DataGridTextColumn Header="PID" Binding="{Binding ProcessId}" Width="70"/>
+                                <DataGridTextColumn Header="Download" Binding="{Binding Download}" Width="110"/>
+                                <DataGridTextColumn Header="Upload" Binding="{Binding Upload}" Width="110"/>
+                                <DataGridTextColumn Header="Down (session)" Binding="{Binding SessionDown}" Width="120"/>
+                                <DataGridTextColumn Header="Up (session)" Binding="{Binding SessionUp}" Width="110"/>
+                                <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Waiting for network activity…" Style="{StaticResource Muted}" Margin="0,8,0,0"
+                                   Visibility="{Binding ProcessRows.Count, Converter={StaticResource NonZeroToVisible}, ConverterParameter=zero}"/>
+                        <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,8,0,0"
+                                   Text="Bytes are counted at the TCP and UDP layer for the program that owns the connection, excluding traffic inside this computer. Windows services appear under their host process (for example svchost) and kernel traffic under System. Numbers can differ slightly from the adapter totals above because of protocol overhead and because only this view is attributed to programs."/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -189,6 +214,17 @@
                             </DataGrid>
                         </StackPanel>
                     </Grid>
+
+                    <StackPanel Margin="0,12,0,0" Visibility="{Binding ProcessTotals.Count, Converter={StaticResource NonZeroToVisible}}">
+                        <TextBlock Text="By application (this period, recorded while running as administrator)" Style="{StaticResource Secondary}" Margin="0,0,0,6"/>
+                        <DataGrid ItemsSource="{Binding ProcessTotals}" Height="220">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="Downloaded" Binding="{Binding Download}" Width="120"/>
+                                <DataGridTextColumn Header="Uploaded" Binding="{Binding Upload}" Width="120"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>

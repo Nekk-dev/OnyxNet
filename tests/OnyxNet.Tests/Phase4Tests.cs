@@ -120,6 +120,7 @@ public class TrafficMonitorTests
         public Task AddAsync(IReadOnlyList<TrafficBucket> buckets, CancellationToken ct = default) { Saved.AddRange(buckets); return Task.CompletedTask; }
         public Task<IReadOnlyList<TrafficPoint>> GetMinutesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TrafficPoint>>([]);
         public Task<IReadOnlyList<AdapterTrafficTotal>> GetAdapterTotalsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AdapterTrafficTotal>>([]);
+        public Task<IReadOnlyList<ProcessTrafficTotal>> GetProcessTotalsAsync(DateTimeOffset from, DateTimeOffset to, int top, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ProcessTrafficTotal>>([]);
         public Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct = default) { Cutoffs.Add(cutoff); return Task.FromResult(0); }
         public Task ClearAsync(CancellationToken ct = default) => Task.CompletedTask;
     }

@@ -134,15 +134,45 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Grid Margin="0,0,0,10">
-                    <TextBlock Text="Results" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Results" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
+                        <CheckBox Content="Open ports only" IsChecked="{Binding ShowOpenOnly}" Margin="18,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    </StackPanel>
                     <Button Content="Export CSV…" Command="{Binding ExportCommand}" IsEnabled="{Binding CanExport}" HorizontalAlignment="Right"/>
                 </Grid>
                 <Grid Grid.Row="1">
-                    <DataGrid ItemsSource="{Binding Results}">
+                    <DataGrid ItemsSource="{Binding ResultsView}" PreviewMouseRightButtonUp="OnResultsRightClick">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Host" Binding="{Binding Host}" Width="170"/>
-                            <DataGridTextColumn Header="Open TCP Port" Binding="{Binding Port}" Width="120"/>
-                            <DataGridTextColumn Header="Typical service for this port" Binding="{Binding TypicalService, TargetNullValue='Unknown'}" Width="*"/>
+                            <DataGridTextColumn Header="Host" Binding="{Binding Host}" Width="140"/>
+                            <DataGridTextColumn Header="Port" Binding="{Binding Port}" Width="64"/>
+                            <DataGridTemplateColumn Header="State" SortMemberPath="StateText" Width="150">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding StateText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource PositiveBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsOpen}" Value="False">
+                                                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Typical service" Binding="{Binding Service}" Width="*"/>
+                            <DataGridTemplateColumn Header="" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="Actions ▾" Padding="8,2" Click="OnResultActionsClick"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="None" MaxWidth="360"
@@ -152,6 +182,8 @@
                 <StackPanel Grid.Row="2" Margin="0,10,0,0">
                     <TextBlock Text="{Binding ResultText}" Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None"
                                Visibility="{Binding ResultText, Converter={StaticResource NullToCollapsed}}"/>
+                    <TextBlock Text="{Binding ResultsSummary}" Style="{StaticResource Secondary}" Margin="0,4,0,0"/>
+                    <TextBlock Text="Right-click a row or use Actions for port info, rescans and network actions." Style="{StaticResource Muted}" Margin="0,4,0,0"/>
                     <TextBlock Text="The service name comes from the port number only. ONYXNET sends no data and reads no banners, so it cannot confirm what is really running." Style="{StaticResource Muted}"
                                TextWrapping="Wrap" TextTrimming="None" Margin="0,4,0,0"/>
                     <TextBlock Text="{Binding Toast}" Style="{StaticResource Secondary}" Margin="0,4,0,0" Visibility="{Binding Toast, Converter={StaticResource NullToCollapsed}}"/>

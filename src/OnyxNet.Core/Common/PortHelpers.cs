@@ -20,6 +20,43 @@ public static class WellKnownPorts
 
     public static string? Lookup(int port) => Names.GetValueOrDefault(port);
 
+    // Plain-language notes for the port info dialog. They describe the port number's typical use, not what really runs there.
+    private static readonly Dictionary<int, string> Notes = new()
+    {
+        [21] = "File transfer. Plain FTP sends passwords unencrypted. Prefer SFTP or FTPS and do not expose it to the internet.",
+        [22] = "Secure Shell for remote command lines and file copy. Normal on servers and routers; use keys or strong passwords.",
+        [23] = "Telnet: remote command line with no encryption. Almost nothing should still use it. If this is open on a router or camera, check it.",
+        [25] = "Mail delivery between servers. A normal PC rarely needs this open.",
+        [53] = "DNS name resolution. Routers commonly answer DNS for the local network.",
+        [80] = "Unencrypted web (HTTP). Often a router or device admin page, or a local web server.",
+        [110] = "Old unencrypted mailbox access (POP3).",
+        [135] = "Windows RPC endpoint mapper. Normal on Windows; should not be reachable from the internet.",
+        [139] = "NetBIOS session service for old Windows file sharing. Should not be reachable from the internet.",
+        [143] = "Mailbox access (IMAP), unencrypted unless upgraded.",
+        [443] = "Encrypted web (HTTPS). Websites, device admin pages and many APIs.",
+        [445] = "Windows file sharing (SMB). Fine on a trusted LAN, risky on the internet.",
+        [515] = "Legacy network printing (LPD).",
+        [631] = "Internet Printing Protocol. Printers and print servers.",
+        [993] = "Encrypted mailbox access (IMAPS).",
+        [995] = "Encrypted mailbox access (POP3S).",
+        [1433] = "Microsoft SQL Server database. Databases should not be exposed to the internet.",
+        [1723] = "PPTP VPN, considered weak today.",
+        [3306] = "MySQL database. Databases should not be exposed to the internet.",
+        [3389] = "Windows Remote Desktop. Often targeted by password guessing when exposed to the internet; keep it behind a VPN.",
+        [5900] = "VNC remote screen sharing. Often weakly protected; do not expose to the internet.",
+        [8080] = "Alternative web port, often an admin page, proxy or development server.",
+        [8443] = "Alternative encrypted web port.",
+        [9100] = "Raw network printing (JetDirect).",
+    };
+
+    /// <summary>A short explanation of what a port number is typically used for, with a caution where one is warranted.</summary>
+    public static string Describe(int port)
+    {
+        var name = Lookup(port);
+        if (name is null) return $"Port {port} has no well-known use. A connect scan cannot tell what runs behind it.";
+        return Notes.TryGetValue(port, out var note) ? $"{name}: {note}" : $"{name}: typical use of this port number.";
+    }
+
     /// <summary>Conservative default set for the LAN scanner.</summary>
     public static IReadOnlyList<int> DefaultScanPorts { get; } =
         [21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 443, 445, 515, 631, 993, 995, 1433, 1723, 3306, 3389, 5900, 8080, 8443, 9100];

@@ -44,7 +44,7 @@ public sealed class PortScanner : IPortScanner
             if (timeout < PublicMinTimeout) timeout = PublicMinTimeout;
         }
         var total = hosts.Count * ports.Count;
-        var hits = new System.Collections.Concurrent.ConcurrentBag<PortScanHit>();
+        var all = new System.Collections.Concurrent.ConcurrentBag<PortScanResult>();
         var completed = 0;
         var open = 0;
         var sw = Stopwatch.StartNew();
@@ -58,11 +58,9 @@ public sealed class PortScanner : IPortScanner
             await Parallel.ForEachAsync(Pairs(), new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct },
                 async (pair, token) =>
                 {
-                    if (await IsOpenAsync(pair.Host, pair.Port, timeout, token).ConfigureAwait(false))
-                    {
-                        hits.Add(new PortScanHit(pair.Host, pair.Port, WellKnownPorts.Lookup(pair.Port)));
-                        Interlocked.Increment(ref open);
-                    }
+                    var state = await ProbeAsync(pair.Host, pair.Port, timeout, token).ConfigureAwait(false);
+                    all.Add(new PortScanResult(pair.Host, pair.Port, state, WellKnownPorts.Lookup(pair.Port)));
+                    if (state == PortState.Open) Interlocked.Increment(ref open);
                     var done = Interlocked.Increment(ref completed);
                     if (done % 20 == 0 || done == total)
                         progress?.Report(new PortScanProgress(done, total, Volatile.Read(ref open), pair.Host.ToString()));
@@ -73,11 +71,12 @@ public sealed class PortScanner : IPortScanner
             cancelled = true;
         }
 
-        var ordered = hits.OrderBy(h => h.Host.GetAddressBytes(), ByteArrayComparer.Instance).ThenBy(h => h.Port).ToList();
-        return new PortScanSummary(ordered, hosts.Count, ports.Count, cancelled, sw.Elapsed);
+        var results = all.OrderBy(h => h.Host.GetAddressBytes(), ByteArrayComparer.Instance).ThenBy(h => h.Port).ToList();
+        var hits = results.Where(r => r.State == PortState.Open).Select(r => new PortScanHit(r.Host, r.Port, r.TypicalService)).ToList();
+        return new PortScanSummary(hits, hosts.Count, ports.Count, cancelled, sw.Elapsed, results);
     }
 
-    private static async ValueTask<bool> IsOpenAsync(IPAddress host, int port, TimeSpan timeout, CancellationToken ct)
+    private static async ValueTask<PortState> ProbeAsync(IPAddress host, int port, TimeSpan timeout, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout);
@@ -85,15 +84,20 @@ public sealed class PortScanner : IPortScanner
         try
         {
             await client.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
-            return true; // handshake completed; the socket is closed by Dispose without sending anything
+            return PortState.Open; // handshake completed; the socket is closed by Dispose without sending anything
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return false; // timeout: filtered or no host
+            return PortState.Filtered; // no answer before the timeout: firewall drop or no host
         }
-        catch (SocketException)
+        catch (SocketException ex)
         {
-            return false; // refused, unreachable, host down
+            return ex.SocketErrorCode switch
+            {
+                SocketError.ConnectionRefused => PortState.Closed,
+                SocketError.HostUnreachable or SocketError.NetworkUnreachable or SocketError.HostDown or SocketError.NetworkDown => PortState.Unreachable,
+                _ => PortState.Filtered,
+            };
         }
     }
 

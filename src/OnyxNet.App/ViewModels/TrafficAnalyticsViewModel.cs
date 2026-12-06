@@ -41,6 +41,31 @@ public sealed record HistoryRow(string Period, string Download, string Upload);
 
 public sealed record AdapterTotalRow(string Name, string Download, string Upload);
 
+public sealed partial class ProcessTrafficRowViewModel : ObservableObject
+{
+    public ProcessTrafficRowViewModel(ProcessTraffic t) { ProcessId = t.ProcessId; Update(t); }
+
+    public int ProcessId { get; }
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _path = "";
+    [ObservableProperty] private string _download = "";
+    [ObservableProperty] private string _upload = "";
+    [ObservableProperty] private string _sessionDown = "";
+    [ObservableProperty] private string _sessionUp = "";
+
+    public void Update(ProcessTraffic t)
+    {
+        Name = t.Name;
+        Path = t.ExecutablePath ?? "Unavailable";
+        Download = ByteFormat.Rate(t.DownloadBytesPerSecond);
+        Upload = ByteFormat.Rate(t.UploadBytesPerSecond);
+        SessionDown = ByteFormat.Size(t.SessionBytesDown);
+        SessionUp = ByteFormat.Size(t.SessionBytesUp);
+    }
+}
+
+public sealed record ProcessTotalRow(string Name, string Download, string Upload);
+
 public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavigationAware
 {
     private readonly ITrafficMonitor _monitor;
@@ -48,16 +73,24 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
     private readonly ISettingsStore _settings;
     private readonly IUiDispatcher _ui;
     private readonly IDialogService _dialogs;
+    private readonly IProcessTrafficMonitor _processes;
+    private readonly IElevationService _elevation;
+    private readonly Dictionary<int, ProcessTrafficRowViewModel> _processRows = new();
     private readonly Dictionary<string, AdapterTrafficRowViewModel> _byId = new(StringComparer.OrdinalIgnoreCase);
     private int _historyVersion;
 
-    public TrafficAnalyticsViewModel(ITrafficMonitor monitor, ITrafficRepository repo, ISettingsStore settings, IUiDispatcher ui, IDialogService dialogs)
+    public TrafficAnalyticsViewModel(ITrafficMonitor monitor, ITrafficRepository repo, ISettingsStore settings, IUiDispatcher ui, IDialogService dialogs,
+        IProcessTrafficMonitor processes, IElevationService elevation)
     {
         _monitor = monitor;
         _repo = repo;
         _settings = settings;
         _ui = ui;
         _dialogs = dialogs;
+        _processes = processes;
+        _elevation = elevation;
+        _processes.Updated += (_, _) => _ui.Post(ApplyProcesses);
+        ApplyProcesses();
         _monitor.SnapshotUpdated += (_, s) => _ui.Post(() => Apply(s));
         if (_monitor.Latest is { } latest) Apply(latest);
     }
@@ -69,6 +102,15 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
     public ObservableCollection<AdapterTrafficRowViewModel> Adapters { get; } = [];
     public ObservableCollection<HistoryRow> History { get; } = [];
     public ObservableCollection<AdapterTotalRow> AdapterTotals { get; } = [];
+    public ObservableCollection<ProcessTrafficRowViewModel> ProcessRows { get; } = [];
+    public ObservableCollection<ProcessTotalRow> ProcessTotals { get; } = [];
+
+    // Per application (needs administrator)
+    [ObservableProperty] private bool _processRequiresAdmin;
+    [ObservableProperty] private bool _processRunning;
+    [ObservableProperty] private bool _processFailed;
+    [ObservableProperty] private string _processStatusText = "";
+    [ObservableProperty] private string? _processToast;
 
     // Live
     [ObservableProperty] private bool _hasLiveData;
@@ -140,6 +182,52 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
         }
     }
 
+    private void ApplyProcesses()
+    {
+        var state = _processes.State;
+        ProcessRequiresAdmin = state == ProcessTrafficState.RequiresAdministrator;
+        ProcessRunning = state == ProcessTrafficState.Running;
+        ProcessFailed = state == ProcessTrafficState.Failed;
+        ProcessStatusText = state switch
+        {
+            ProcessTrafficState.Running => "Running. Counting bytes sent and received per program from Windows network events.",
+            ProcessTrafficState.Starting => "Starting the Windows network trace…",
+            ProcessTrafficState.Failed => "The Windows network trace could not be started: " + _processes.Detail,
+            ProcessTrafficState.RequiresAdministrator => _processes.Detail ?? "Needs administrator rights.",
+            _ => "Not running.",
+        };
+
+        var seen = new HashSet<int>();
+        foreach (var p in _processes.Current)
+        {
+            seen.Add(p.ProcessId);
+            if (_processRows.TryGetValue(p.ProcessId, out var row)) row.Update(p);
+            else
+            {
+                row = new ProcessTrafficRowViewModel(p);
+                _processRows[p.ProcessId] = row;
+                ProcessRows.Add(row);
+            }
+        }
+        foreach (var gone in _processRows.Keys.Where(k => !seen.Contains(k)).ToList())
+        {
+            ProcessRows.Remove(_processRows[gone]);
+            _processRows.Remove(gone);
+        }
+    }
+
+    [RelayCommand]
+    private void EnableProcessTraffic()
+    {
+        if (!_dialogs.Confirm("Restart ONYXNET as administrator?",
+                "Windows reports how many bytes each program sends and receives only to administrators. ONYXNET will close and start again with administrator rights (Windows asks you to confirm). " +
+                "It then counts bytes per program from Windows network events: no addresses, no content, and nothing leaves this computer. ONYXNET still never changes the firewall or stops programs by itself. " +
+                "To go back to a standard user, simply start ONYXNET normally again.",
+                "Restart as administrator")) return;
+        var error = _elevation.RestartAsAdministrator();
+        if (error is not null) ProcessToast = error;
+    }
+
     partial void OnSelectedRangeChanged(int value) => _ = RefreshHistoryAsync();
 
     public void OnNavigatedTo(object? parameter) => _ = RefreshHistoryAsync();
@@ -155,11 +243,13 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
         try
         {
             await _monitor.FlushAsync();
+            await _processes.FlushAsync();
             var now = DateTimeOffset.UtcNow;
             var tz = TimeZoneInfo.Local;
             var from = TrafficAggregator.WindowStart(range, now, tz);
             var minutes = await _repo.GetMinutesAsync(from, now);
             var totals = await _repo.GetAdapterTotalsAsync(from, now);
+            var processTotals = await _repo.GetProcessTotalsAsync(from, now, 25);
             var periods = TrafficAggregator.Aggregate(minutes, range, now, tz);
             if (version != _historyVersion) return; // a newer request superseded this one
 
@@ -177,6 +267,9 @@ public sealed partial class TrafficAnalyticsViewModel : PageViewModelBase, INavi
                 History.Add(new HistoryRow(p.Label,
                     p.BytesDown is { } bd ? ByteFormat.Size(bd) : "—",
                     p.BytesUp is { } bu ? ByteFormat.Size(bu) : "—"));
+
+            ProcessTotals.Clear();
+            foreach (var t in processTotals) ProcessTotals.Add(new ProcessTotalRow(t.Name, ByteFormat.Size(t.BytesDown), ByteFormat.Size(t.BytesUp)));
 
             AdapterTotals.Clear();
             foreach (var t in totals) AdapterTotals.Add(new AdapterTotalRow(t.Name, ByteFormat.Size(t.BytesDown), ByteFormat.Size(t.BytesUp)));

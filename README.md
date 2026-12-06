@@ -14,7 +14,7 @@ for individual actions that need it, after an explanation and explicit confirmat
 | Phase 2 – Connection engine (TCP/UDP, IPv4/IPv6, PID mapping, process details, Connections UI, filters, details) | Implemented |
 | Phase 3 – Port Inspector and Devices (local ports, LAN scanner, exposure overview, device discovery and history) | Implemented, see below |
 | Phase 4 – Traffic Analytics (adapter throughput, history, retention) | Implemented, see below |
-| Phase 5 – Security Center | Not started |
+| Phase 5 – Security Center (rule-based alerts, firewall state) | Implemented, see below |
 | Phase 6 – Network Map and P2P Tracker | Not started |
 | Phase 7 – Installer, signing, release | Not started |
 
@@ -42,13 +42,20 @@ for individual actions that need it, after an explanation and explicit confirmat
 * **Port scanner**: the *Start scan* button is always clickable; a missing authorization tick is explained when you click. Public IPv4 targets can be scanned after an extra per-scan confirmation (up to 256 addresses, at most 16 connections at a time, timeout of at least 1.5 s). Multicast, broadcast and reserved addresses are never scanned. The limits are enforced in the scanner, not only in the UI.
 * Database schema version 3 (unique per-minute bucket index).
 
+### Phase 5 additions and fixes
+
+* **Security Center** (`OnyxNet.Security`): seven explainable rules (Windows Firewall off per profile, sensitive services such as Telnet / FTP / Remote Desktop / VNC / databases reachable from the network, new listening ports, unencrypted Telnet / FTP / POP3 / IMAP to the internet, programs talking to the internet from temp or Downloads folders, one process connected to 100+ different hosts, new devices on the network). Every alert shows why it was raised, what was observed and a suggested next step, with risk Low / Medium / High. Alerts can be acknowledged, dismissed, restored, copied, opened in Connections or Devices, and a program can be trusted. History is stored 30 days in SQLite. The page lists every rule ("What does ONYXNET check?"). It is read only: nothing is blocked, stopped or changed automatically, and alerts are not malware verdicts.
+* **Per-application traffic** (Traffic Analytics): bytes sent and received per program from the Windows kernel network trace (ETW, via `Microsoft.Diagnostics.Tracing.TraceEvent`). Windows only allows this to administrators, so the page offers "Enable (restart as administrator)" after an explanation and confirmation. As a standard user the page says it is off and shows no per-application numbers. Only byte counts per process are kept (history is stored per program name); no addresses or content. The Windows CI self-test runs elevated and checks that the test download is attributed to the app's own process.
+* **Port scanner**: results now list every checked port with its state (open, closed = refused, filtered / no answer, unreachable), with an "Open ports only" switch. Each row has an action menu: port info, rescan the host, scan the whole /24 network, find other hosts with that port open, show devices, copy. CSV export includes all states.
+* **Buttons**: text colour on primary and disabled buttons was overridden by the global text style (white on white); fixed in the button templates. Dark context menus were added.
+
 ### Honest limits
 
-* Traffic is measured per **adapter**, not per application: Windows only attributes bytes to applications through ETW, which needs administrator rights, so the page says "Not available in this version" for it. Traffic that passes through more than one adapter (for example a VPN over Wi-Fi) is counted on each of them.
+* Adapter traffic is measured from interface counters and is per **adapter**. Per-application traffic needs ONYXNET to run as administrator (see above) and has not been run on a real Windows desktop by the author, only in the CI self-test. Traffic that passes through more than one adapter (for example a VPN over Wi-Fi) is counted on each of them.
 
 * UDP: Windows reports only the *local* endpoint of a bound UDP socket. ONYXNET never shows a remote peer for UDP. Observed remote UDP endpoints will need ETW/WFP/optional packet capture (later phase).
 * "First Observed" is when ONYXNET first saw the connection, not the OS creation time. Connections that existed before the app started show the app's first reading.
-* The scanner is a TCP connect scan: closed and filtered ports look the same, no banners are read, and the service name is only the typical use of the port number.
+* The scanner is a TCP connect scan: closed (refused) and filtered (no answer) are told apart only when the answer arrives before the timeout, and Windows can take about two seconds to report a refused connection to its own addresses, so scanning this computer with a short timeout can show closed ports as "filtered / no answer". No banners are read, and the service name is only the typical use of the port number.
 * Device discovery only lists what Windows has recently communicated with; the probe helps but cannot find devices that ignore ARP. Hostnames come from reverse DNS on your own network and are often missing.
 * The external reachability test is not implemented. Firewall rule reading uses COM and has not been run on Windows by the author.
 * Signature info reads the *embedded* Authenticode signature only. It does not verify the file hash and does not see catalog-signed files (most Windows system binaries).
@@ -63,8 +70,8 @@ src/
   OnyxNet.Core      Models, interfaces, filter engine, shared utilities
   OnyxNet.Network   IP Helper P/Invoke + parsers, process info, connection monitor (single background loop)
   OnyxNet.Storage   SQLite (Microsoft.Data.Sqlite), forward-only migrations, repositories
-  OnyxNet.Security  (empty for now – Phase 5)
-  OnyxNet.Traffic   Traffic engine: rate calculation, history buffering
+  OnyxNet.Security  Rule engine and alert monitor
+  OnyxNet.Traffic   Traffic engine: adapter rates, history buffering, per-process ETW source
   OnyxNet.P2P       (empty for now – Phase 6)
 tests/
   OnyxNet.Tests     xUnit: table parsers, filter engine, monitor, storage
