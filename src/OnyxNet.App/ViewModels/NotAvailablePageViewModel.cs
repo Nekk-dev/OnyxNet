@@ -41,10 +41,5 @@ public sealed class NotAvailablePageViewModel : PageViewModelBase
             "Planned for Phase 6",
             ["Per-process endpoint monitoring with evidence-based classification and confidence",
              "Local game session history"]),
-        new(PageId.TrafficAnalytics, "Traffic Analytics", "Understand how your applications and network interfaces use bandwidth.",
-            "Planned for Phase 4",
-            ["Adapter throughput measured from Windows interface statistics",
-             "Per-application attribution only where a reliable method (ETW) is available",
-             "Clear labels for measured, aggregated and estimated data"]),
     ];
 }

@@ -16,6 +16,7 @@ using OnyxNet.Network.Ports;
 using OnyxNet.Network.Native;
 using OnyxNet.Network.Platform;
 using OnyxNet.Storage;
+using OnyxNet.Traffic;
 using OnyxNet.Storage.Repositories;
 using Serilog;
 
@@ -114,6 +115,13 @@ public partial class App : Application
             _selfTestLog.Add(monitor.Latest is null ? "FAIL no connection snapshot received" : $"OK connection snapshot: {monitor.Latest.Entries.Count} entries");
             if (monitor.Latest is null) _selfTestFailures++;
 
+            var traffic = _host.Services.GetRequiredService<ITrafficMonitor>();
+            for (var i = 0; i < 40 && traffic.Latest is null; i++) await Task.Delay(250);
+            // No active adapter (some CI images) is a warning, not a failure.
+            _selfTestLog.Add(traffic.Latest is { Available: true } t
+                ? $"OK traffic snapshot: {t.Adapters.Count} adapter(s)"
+                : "WARN no traffic snapshot (no active adapter or counters unreadable)");
+
             foreach (var page in Enum.GetValues<PageId>())
             {
                 nav.NavigateTo(page);
@@ -206,6 +214,13 @@ public partial class App : Application
         s.AddSingleton<IFirewallInspector, FirewallInspector>();
         s.AddSingleton<IPublicIpLookup, PublicIpLookup>();
 
+        // Traffic engine
+        s.AddSingleton<IInterfaceCounterReader, InterfaceCounterReader>();
+        s.AddSingleton<ITrafficRepository, TrafficRepository>();
+        s.AddSingleton<TrafficMonitorService>();
+        s.AddSingleton<ITrafficMonitor>(sp => sp.GetRequiredService<TrafficMonitorService>());
+        s.AddHostedService(sp => sp.GetRequiredService<TrafficMonitorService>());
+
         // UI services
         s.AddSingleton<IUiDispatcher, UiDispatcher>();
         s.AddSingleton<IDialogService, DialogService>();
@@ -220,11 +235,13 @@ public partial class App : Application
         s.AddSingleton<ExposureViewModel>();
         s.AddSingleton<PortInspectorViewModel>();
         s.AddSingleton<DevicesViewModel>();
+        s.AddSingleton<TrafficAnalyticsViewModel>();
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DashboardViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<ConnectionsViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<SettingsViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<PortInspectorViewModel>());
         s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<DevicesViewModel>());
+        s.AddSingleton<PageViewModelBase>(sp => sp.GetRequiredService<TrafficAnalyticsViewModel>());
         foreach (var page in NotAvailablePageViewModel.CreateAll())
             s.AddSingleton<PageViewModelBase>(page);
 

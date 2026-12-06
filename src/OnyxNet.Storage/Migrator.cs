@@ -129,6 +129,10 @@ internal static class Migrator
         """
         CREATE UNIQUE INDEX UX_Devices_MacAddress ON Devices(MacAddress) WHERE MacAddress IS NOT NULL;
         """,
+        """
+        DROP INDEX IF EXISTS IX_TrafficStats_Bucket;
+        CREATE UNIQUE INDEX UX_TrafficStats_Bucket ON TrafficStats(BucketStart, Scope, ScopeKey);
+        """,
     ];
 
     public static int Apply(SqliteConnection conn, ILogger log)

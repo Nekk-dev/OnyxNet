@@ -78,11 +78,19 @@
                     <Button Content="Open data folder" Command="{Binding OpenDataFolderCommand}" HorizontalAlignment="Left"/>
                     <Rectangle Style="{StaticResource Divider}" Margin="0,14"/>
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Data retention, clear history, export history, Privacy Mode" Style="{StaticResource SettingName}"/>
-                            <TextBlock Text="History is not stored yet. These controls arrive together with the features that store it." Style="{StaticResource Secondary}"/>
+                            <TextBlock Text="Traffic history retention" Style="{StaticResource SettingName}"/>
+                            <TextBlock Text="How long per-minute traffic totals are kept. Older records are deleted automatically." Style="{StaticResource Secondary}"/>
                         </StackPanel>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding RetentionOptions}" SelectedItem="{Binding SelectedRetention}" DisplayMemberPath="Label"/>
+                    </Grid>
+                    <Button Content="Clear traffic history…" Command="{Binding ClearTrafficHistoryCommand}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    <TextBlock Text="{Binding PrivacyNote}" Style="{StaticResource Muted}" Margin="0,8,0,0" Visibility="{Binding PrivacyNote, Converter={StaticResource NullToCollapsed}}"/>
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,14"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="Export history, Privacy Mode, retention for other data" Style="{StaticResource SettingName}"/>
                         <TextBlock Grid.Column="1" Style="{StaticResource NotAvailableTag}"/>
                     </Grid>
                 </StackPanel>

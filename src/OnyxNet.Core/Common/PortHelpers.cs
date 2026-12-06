@@ -63,12 +63,16 @@ public static class PortListParser
 public static class SubnetCalculator
 {
     public const int MaxScanHosts = 1024;
+    /// <summary>Scans of addresses outside the private ranges are kept small on purpose.</summary>
+    public const int MaxPublicScanHosts = 256;
 
     /// <summary>
     /// Parses scan targets: single IPv4, CIDR ("192.168.1.0/24"), or range ("192.168.1.10-192.168.1.50"), separated by commas.
-    /// Only private, loopback and link-local IPv4 addresses are accepted: public addresses are refused.
+    /// Private, loopback and link-local IPv4 addresses are always accepted. Public unicast addresses are accepted only
+    /// when <paramref name="allowPublic"/> is set (the caller must have the user's explicit per-scan confirmation) and
+    /// then at most <see cref="MaxPublicScanHosts"/> addresses per scan.
     /// </summary>
-    public static bool TryParseTargets(string? text, out IReadOnlyList<IPAddress> hosts, out string? error, int maxHosts = MaxScanHosts)
+    public static bool TryParseTargets(string? text, out IReadOnlyList<IPAddress> hosts, out string? error, int maxHosts = MaxScanHosts, bool allowPublic = false)
     {
         hosts = [];
         error = null;
@@ -106,9 +110,11 @@ public static class SubnetCalculator
             foreach (var v in range)
             {
                 var ip = FromUInt(v);
-                if (!IsAllowedScanTarget(ip))
+                if (!IsAllowedScanTarget(ip) && !(allowPublic && IsPublicScannable(ip)))
                 {
-                    error = $"{ip} is not a private or local address. ONYXNET only scans networks you control: private ranges (10.x, 172.16-31.x, 192.168.x), loopback and link-local.";
+                    error = allowPublic
+                        ? $"{ip} is not a valid scan target (multicast, broadcast and reserved addresses cannot be scanned)."
+                        : $"{ip} is not a private or local address. Public addresses can only be scanned after an explicit confirmation.";
                     return false;
                 }
                 if (seen.Add(v)) list.Add(ip);
@@ -117,9 +123,17 @@ public static class SubnetCalculator
         }
 
         if (list.Count == 0) { error = "No scannable addresses in the target."; return false; }
+        if (list.Count > MaxPublicScanHosts && list.Any(h => !IsAllowedScanTarget(h)))
+        { error = $"Scans that include public addresses are limited to {MaxPublicScanHosts} addresses."; return false; }
         hosts = list;
         return true;
     }
+
+    /// <summary>A routable unicast IPv4 address that is not private. Never multicast, broadcast, 0.x or reserved space.</summary>
+    public static bool IsPublicScannable(IPAddress ip)
+        => ip.AddressFamily == AddressFamily.InterNetwork
+           && ip.GetAddressBytes() is { } b && b[0] is not (0 or 127) && b[0] < 224
+           && !ip.Equals(IPAddress.Broadcast);
 
     public static bool IsAllowedScanTarget(IPAddress ip)
         => ip.AddressFamily == AddressFamily.InterNetwork

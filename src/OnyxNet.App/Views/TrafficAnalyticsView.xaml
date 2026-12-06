@@ -1,0 +1,196 @@
+<UserControl x:Class="OnyxNet.App.Views.TrafficAnalyticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnyxNet.App.Controls">
+    <UserControl.Resources>
+        <Style x:Key="StatLabel" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="FontWeight" Value="Light"/>
+            <Setter Property="Margin" Value="0,8,0,4"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="36,30,36,24">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource PageHeading}"/>
+            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+            <Rectangle Style="{StaticResource Divider}" Margin="0,20,0,20"/>
+
+            <Border Padding="14,10" Margin="0,0,0,12" BorderBrush="{StaticResource CriticalBrush}" BorderThickness="1" Background="{StaticResource PanelBrush}"
+                    Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Text="{Binding ErrorText, StringFormat='Traffic could not be measured: {0}'}" TextWrapping="Wrap" TextTrimming="None"/>
+            </Border>
+
+            <!-- Live numbers -->
+            <UniformGrid Rows="1" Columns="4" Margin="-4,0">
+                <Border Style="{StaticResource Panel}" Margin="4">
+                    <StackPanel>
+                        <TextBlock Text="DOWNLOAD" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="{Binding DownloadRate}" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="{Binding DownloadMbps}" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="4">
+                    <StackPanel>
+                        <TextBlock Text="UPLOAD" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="{Binding UploadRate}" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="{Binding UploadMbps}" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="4">
+                    <StackPanel>
+                        <TextBlock Text="DOWNLOADED THIS SESSION" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="{Binding SessionDown}" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="{Binding SessionSince}" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="4">
+                    <StackPanel>
+                        <TextBlock Text="UPLOADED THIS SESSION" Style="{StaticResource StatLabel}"/>
+                        <TextBlock Text="{Binding SessionUp}" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="{Binding SessionSince}" Style="{StaticResource Secondary}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Live charts -->
+            <UniformGrid Rows="1" Columns="2" Margin="-4,8,-4,0">
+                <Border Style="{StaticResource Panel}" Margin="4" Height="200">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Download, last 5 minutes" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                            <TextBlock Text="1 s samples" Style="{StaticResource Muted}" Margin="10,3,0,0"/>
+                        </StackPanel>
+                        <controls:SparklineChart Grid.Row="1" Margin="0,10,0,0" Kind="BytesPerSecond" Values="{Binding DownloadSeries}" EmptyText="Measuring…"/>
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="4" Height="200">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Upload, last 5 minutes" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                            <TextBlock Text="1 s samples" Style="{StaticResource Muted}" Margin="10,3,0,0"/>
+                        </StackPanel>
+                        <controls:SparklineChart Grid.Row="1" Margin="0,10,0,0" Kind="BytesPerSecond" Values="{Binding UploadSeries}" EmptyText="Measuring…"/>
+                    </Grid>
+                </Border>
+            </UniformGrid>
+
+            <!-- Adapters -->
+            <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="Network adapters" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                    <TextBlock Style="{StaticResource Secondary}" Margin="0,2,0,12" TextWrapping="Wrap" TextTrimming="None"
+                               Text="Measured from the Windows interface counters of every active adapter. Traffic that passes through more than one adapter (for example a VPN on top of Wi-Fi) is counted on each of them."/>
+                    <DataGrid ItemsSource="{Binding Adapters}" VerticalScrollBarVisibility="Disabled" MaxHeight="300">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Adapter" Binding="{Binding Name}" Width="180"/>
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="130"/>
+                            <DataGridTextColumn Header="Link speed" Binding="{Binding LinkSpeed}" Width="100"/>
+                            <DataGridTextColumn Header="Download" Binding="{Binding Download}" Width="110"/>
+                            <DataGridTextColumn Header="Upload" Binding="{Binding Upload}" Width="110"/>
+                            <DataGridTextColumn Header="Down (session)" Binding="{Binding SessionDown}" Width="120"/>
+                            <DataGridTextColumn Header="Up (session)" Binding="{Binding SessionUp}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="Waiting for the first measurement…" Style="{StaticResource Muted}" Margin="0,10,0,0"
+                               Visibility="{Binding Adapters.Count, Converter={StaticResource NonZeroToVisible}, ConverterParameter=zero}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Per application -->
+            <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="Traffic per application" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                    <TextBlock Text="Not available in this version" Foreground="{StaticResource WarningBrush}" Margin="0,8,0,4"/>
+                    <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" TextTrimming="None"
+                               Text="Windows only reports bytes per application through event tracing (ETW), which requires administrator rights. ONYXNET runs as a standard user and does not estimate per-application usage, so no per-application numbers are shown. The Connections page shows which applications currently have open connections."/>
+                </StackPanel>
+            </Border>
+
+            <!-- History -->
+            <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="History" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                            <TextBlock Text="{Binding RetentionText}" Style="{StaticResource Secondary}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,8,0" VerticalAlignment="Top"/>
+                        <Button Grid.Column="2" Content="Clear history" Command="{Binding ClearHistoryCommand}" VerticalAlignment="Top"/>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <RadioButton Style="{StaticResource TabButton}" Content="Last hour" GroupName="TrafficRange"
+                                     IsChecked="{Binding SelectedRange, Converter={StaticResource IntEquals}, ConverterParameter=0, Mode=TwoWay}"/>
+                        <RadioButton Style="{StaticResource TabButton}" Content="Last 24 hours" GroupName="TrafficRange"
+                                     IsChecked="{Binding SelectedRange, Converter={StaticResource IntEquals}, ConverterParameter=1, Mode=TwoWay}"/>
+                        <RadioButton Style="{StaticResource TabButton}" Content="Last 7 days" GroupName="TrafficRange"
+                                     IsChecked="{Binding SelectedRange, Converter={StaticResource IntEquals}, ConverterParameter=2, Mode=TwoWay}"/>
+                        <RadioButton Style="{StaticResource TabButton}" Content="Last 30 days" GroupName="TrafficRange"
+                                     IsChecked="{Binding SelectedRange, Converter={StaticResource IntEquals}, ConverterParameter=3, Mode=TwoWay}"/>
+                    </StackPanel>
+                    <Rectangle Style="{StaticResource Divider}" Margin="0,0,0,14"/>
+
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel Margin="0,0,40,0">
+                            <TextBlock Text="DOWNLOADED" Style="{StaticResource StatLabel}"/>
+                            <TextBlock Text="{Binding HistoryDown}" Style="{StaticResource StatValue}"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="UPLOADED" Style="{StaticResource StatLabel}"/>
+                            <TextBlock Text="{Binding HistoryUp}" Style="{StaticResource StatValue}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Text="{Binding HistoryNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,10"/>
+
+                    <UniformGrid Rows="1" Columns="2" Margin="-4,0">
+                        <Border Margin="4" Height="170" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                <TextBlock Text="Downloaded per period" Style="{StaticResource Secondary}"/>
+                                <controls:SparklineChart Grid.Row="1" Margin="0,8,0,0" Kind="Bytes" Values="{Binding HistoryDownSeries}" EmptyText="No data"/>
+                            </Grid>
+                        </Border>
+                        <Border Margin="4" Height="170" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                <TextBlock Text="Uploaded per period" Style="{StaticResource Secondary}"/>
+                                <controls:SparklineChart Grid.Row="1" Margin="0,8,0,0" Kind="Bytes" Values="{Binding HistoryUpSeries}" EmptyText="No data"/>
+                            </Grid>
+                        </Border>
+                    </UniformGrid>
+
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="By period (newest first)" Style="{StaticResource Secondary}" Margin="0,0,0,6"/>
+                            <DataGrid ItemsSource="{Binding History}" Height="260">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Period" Binding="{Binding Period}" Width="*"/>
+                                    <DataGridTextColumn Header="Downloaded" Binding="{Binding Download}" Width="110"/>
+                                    <DataGridTextColumn Header="Uploaded" Binding="{Binding Upload}" Width="110"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="By adapter (this period)" Style="{StaticResource Secondary}" Margin="0,0,0,6"/>
+                            <DataGrid ItemsSource="{Binding AdapterTotals}" Height="260">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Adapter" Binding="{Binding Name}" Width="*"/>
+                                    <DataGridTextColumn Header="Downloaded" Binding="{Binding Download}" Width="110"/>
+                                    <DataGridTextColumn Header="Uploaded" Binding="{Binding Upload}" Width="110"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

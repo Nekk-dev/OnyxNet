@@ -13,7 +13,7 @@ for individual actions that need it, after an explanation and explicit confirmat
 | Phase 1 – Foundation (solution, design system, shell, navigation, status bar, DI, logging, SQLite) | Implemented |
 | Phase 2 – Connection engine (TCP/UDP, IPv4/IPv6, PID mapping, process details, Connections UI, filters, details) | Implemented |
 | Phase 3 – Port Inspector and Devices (local ports, LAN scanner, exposure overview, device discovery and history) | Implemented, see below |
-| Phase 4 – Traffic Analytics | Not started |
+| Phase 4 – Traffic Analytics (adapter throughput, history, retention) | Implemented, see below |
 | Phase 5 – Security Center | Not started |
 | Phase 6 – Network Map and P2P Tracker | Not started |
 | Phase 7 – Installer, signing, release | Not started |
@@ -27,13 +27,24 @@ for individual actions that need it, after an explanation and explicit confirmat
 
 ### Phase 3 additions
 
-* **Port Inspector**: *Local Ports* (listening TCP, bound UDP, established connections, with a binding/reachability column and filters for protocol, IP version, port, process, state); *LAN Port Scanner* (adapter and subnet selection, private-range targets only, TCP connect checks, conservative defaults, progress, cancel, CSV export, explicit authorization checkbox); *Exposure Overview* (potentially exposed services, read-only firewall rules relevant to listening services, interfaces, gateway, DNS, public IP on request).
+* **Port Inspector**: *Local Ports* (listening TCP, bound UDP, established connections, with a binding/reachability column and filters for protocol, IP version, port, process, state); *LAN Port Scanner* (adapter and subnet selection, private-range targets by default, TCP connect checks, conservative defaults, progress, cancel, CSV export, explicit authorization checkbox); *Exposure Overview* (potentially exposed services, read-only firewall rules relevant to listening services, interfaces, gateway, DNS, public IP on request).
 * **Devices**: discovery from the Windows neighbor table (`GetIpNetTable2`, IPv4 ARP and IPv6 Neighbor Discovery), optional ICMP probe of the local subnet, device history in SQLite, events for new / available again / disappeared / IP changed, trust marks, remove history. Device types are only set with evidence (default gateway, this computer).
 * **Dashboard**: *Connected Devices* now shows real data, and device events appear in the activity feed.
 * Vendor names need the IEEE `oui.csv` placed in the data folder (not bundled); randomized (locally administered) MAC addresses are labeled instead of guessed.
 * `OnyxNet.exe --self-test` opens every page, saves screenshots and exits non-zero on failure. CI runs it on Windows.
 
+### Phase 4 additions
+
+* **Traffic engine** (`OnyxNet.Traffic`): once per second it reads the byte counters of every active, non-loopback adapter (`NetworkInterface.GetIPStatistics`, 64-bit counters from `GetIfEntry2`) and computes download/upload rates and session totals. No administrator rights are needed. A counter that goes backwards (adapter reset) or a gap longer than 10 s (sleep) re-baselines instead of producing a spike.
+* **Traffic Analytics** page: live download/upload, session totals, last 5 minutes charts, per-adapter table, and history for the last hour / 24 hours / 7 days / 30 days (per-minute totals in SQLite, grouped in local time). Periods in which ONYXNET was not running show "—", not zero.
+* **Dashboard**: download and upload speed tiles and charts are now real. The stat cards wrap to two rows on narrow windows.
+* **Settings**: traffic history retention (7 / 30 / 90 days, 1 year) and "Clear traffic history".
+* **Port scanner**: the *Start scan* button is always clickable; a missing authorization tick is explained when you click. Public IPv4 targets can be scanned after an extra per-scan confirmation (up to 256 addresses, at most 16 connections at a time, timeout of at least 1.5 s). Multicast, broadcast and reserved addresses are never scanned. The limits are enforced in the scanner, not only in the UI.
+* Database schema version 3 (unique per-minute bucket index).
+
 ### Honest limits
+
+* Traffic is measured per **adapter**, not per application: Windows only attributes bytes to applications through ETW, which needs administrator rights, so the page says "Not available in this version" for it. Traffic that passes through more than one adapter (for example a VPN over Wi-Fi) is counted on each of them.
 
 * UDP: Windows reports only the *local* endpoint of a bound UDP socket. ONYXNET never shows a remote peer for UDP. Observed remote UDP endpoints will need ETW/WFP/optional packet capture (later phase).
 * "First Observed" is when ONYXNET first saw the connection, not the OS creation time. Connections that existed before the app started show the app's first reading.
@@ -41,7 +52,7 @@ for individual actions that need it, after an explanation and explicit confirmat
 * Device discovery only lists what Windows has recently communicated with; the probe helps but cannot find devices that ignore ARP. Hostnames come from reverse DNS on your own network and are often missing.
 * The external reachability test is not implemented. Firewall rule reading uses COM and has not been run on Windows by the author.
 * Signature info reads the *embedded* Authenticode signature only. It does not verify the file hash and does not see catalog-signed files (most Windows system binaries).
-* Per-connection and per-process traffic counters are not collected yet.
+* Per-connection and per-process traffic counters are not collected.
 * The firewall rule action and the UI have been compiled but **not yet run on Windows** by the author of this change; see Verification.
 
 ## Architecture
@@ -53,7 +64,7 @@ src/
   OnyxNet.Network   IP Helper P/Invoke + parsers, process info, connection monitor (single background loop)
   OnyxNet.Storage   SQLite (Microsoft.Data.Sqlite), forward-only migrations, repositories
   OnyxNet.Security  (empty for now – Phase 5)
-  OnyxNet.Traffic   (empty for now – Phase 4)
+  OnyxNet.Traffic   Traffic engine: rate calculation, history buffering
   OnyxNet.P2P       (empty for now – Phase 6)
 tests/
   OnyxNet.Tests     xUnit: table parsers, filter engine, monitor, storage

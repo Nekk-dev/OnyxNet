@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnyxNet.App.Navigation;
 using OnyxNet.App.Services;
+using OnyxNet.Core.Common;
 using OnyxNet.Core.Interfaces;
 using OnyxNet.Core.Models;
 
@@ -22,21 +23,25 @@ public sealed partial class DashboardViewModel : PageViewModelBase
 
     private readonly IConnectionMonitor _monitor;
     private readonly IDeviceMonitor _devices;
+    private readonly ITrafficMonitor _traffic;
     private readonly IUiDispatcher _ui;
     private readonly INavigationService _navigation;
     private readonly Queue<double> _history = new();
 
-    public DashboardViewModel(IConnectionMonitor monitor, IDeviceMonitor devices, IUiDispatcher ui, INavigationService navigation)
+    public DashboardViewModel(IConnectionMonitor monitor, IDeviceMonitor devices, ITrafficMonitor traffic, IUiDispatcher ui, INavigationService navigation)
     {
         _monitor = monitor;
         _devices = devices;
+        _traffic = traffic;
         _ui = ui;
         _navigation = navigation;
         _monitor.SnapshotUpdated += (_, s) => _ui.Post(() => Apply(s));
         _monitor.ActivityRaised += (_, e) => _ui.Post(() => AddActivity(e));
         _devices.ActivityRaised += (_, e) => _ui.Post(() => AddActivity(e));
         _devices.DevicesUpdated += (_, _) => _ui.Post(ApplyDevices);
+        _traffic.SnapshotUpdated += (_, s) => _ui.Post(() => ApplyTraffic(s));
         if (_monitor.Latest is { } latest) Apply(latest);
+        if (_traffic.Latest is { } tl) ApplyTraffic(tl);
         ApplyDevices();
     }
 
@@ -57,6 +62,12 @@ public sealed partial class DashboardViewModel : PageViewModelBase
     [ObservableProperty] private string _tcpUdpText = "No data yet";
     [ObservableProperty] private string _connectedDevices = "…";
     [ObservableProperty] private string _connectedDevicesNote = "Waiting for first reading";
+    [ObservableProperty] private string _downloadSpeed = "…";
+    [ObservableProperty] private string _downloadSpeedNote = "Measuring…";
+    [ObservableProperty] private string _uploadSpeed = "…";
+    [ObservableProperty] private string _uploadSpeedNote = "Measuring…";
+    [ObservableProperty] private IReadOnlyList<double>? _downloadHistory;
+    [ObservableProperty] private IReadOnlyList<double>? _uploadHistory;
     [ObservableProperty] private string? _errorText;
     [ObservableProperty] private string _lastUpdated = "";
 
@@ -98,6 +109,23 @@ public sealed partial class DashboardViewModel : PageViewModelBase
         foreach (var g in groups) TopApplications.Add(new UsageBar(g.Name, g.Count, (double)g.Count / max));
 
         LastUpdated = $"Updated {s.Timestamp:HH:mm:ss}";
+    }
+
+    private void ApplyTraffic(TrafficSnapshot s)
+    {
+        if (!s.Available)
+        {
+            DownloadSpeed = UploadSpeed = "Unavailable";
+            DownloadSpeedNote = UploadSpeedNote = "Interface statistics could not be read";
+            return;
+        }
+        DownloadSpeed = ByteFormat.Rate(s.DownloadBytesPerSecond);
+        UploadSpeed = ByteFormat.Rate(s.UploadBytesPerSecond);
+        DownloadSpeedNote = $"{ByteFormat.Megabits(s.DownloadBytesPerSecond)} · all adapters";
+        UploadSpeedNote = $"{ByteFormat.Megabits(s.UploadBytesPerSecond)} · all adapters";
+        var recent = _traffic.RecentRates;
+        DownloadHistory = recent.Select(r => r.Down).ToArray();
+        UploadHistory = recent.Select(r => r.Up).ToArray();
     }
 
     private void ApplyDevices()
