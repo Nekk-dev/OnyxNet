@@ -6,7 +6,12 @@ namespace OnyxNet.App.Views;
 
 public partial class DashboardView : UserControl
 {
-    public DashboardView() => InitializeComponent();
+    public DashboardView()
+    {
+        InitializeComponent();
+        // Six cards in a row need about 1250 px; below that, two rows of three stay readable.
+        SizeChanged += (_, e) => StatsGrid.Columns = e.NewSize.Width < 1250 ? 3 : 6;
+    }
 
     private void OnActivityClicked(object sender, MouseButtonEventArgs e)
     {

@@ -63,10 +63,11 @@ public sealed partial class ScannerViewModel : ObservableObject
     [ObservableProperty] private string? _resultText;
     [ObservableProperty] private string? _toast;
 
-    public bool CanStart => IsAuthorized && !IsScanning;
+    /// <summary>The button stays clickable until a scan runs; a missing confirmation is explained on click instead of greying it out.</summary>
+    public bool CanStart => !IsScanning;
     public bool CanExport => Results.Count > 0 && !IsScanning;
 
-    partial void OnIsAuthorizedChanged(bool value) => OnPropertyChanged(nameof(CanStart));
+    partial void OnIsAuthorizedChanged(bool value) { if (value) ErrorText = null; }
     partial void OnIsScanningChanged(bool value) { OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(CanExport)); }
 
     partial void OnSelectedAdapterChanged(AdapterChoice? value)
@@ -110,10 +111,25 @@ public sealed partial class ScannerViewModel : ObservableObject
         ErrorText = null;
         ResultText = null;
         if (!IsAuthorized) { ErrorText = "Confirm that you own this network or are authorized to scan it."; return; }
-        if (!SubnetCalculator.TryParseTargets(TargetText, out var hosts, out var error)) { ErrorText = error; return; }
+        if (!SubnetCalculator.TryParseTargets(TargetText, out var hosts, out var error, allowPublic: true)) { ErrorText = error; return; }
         if (!PortListParser.TryParse(PortsText, OnyxNet.Network.Ports.PortScanner.MaxPorts, out var ports, out error)) { ErrorText = error; return; }
         if ((long)hosts.Count * ports.Count > OnyxNet.Network.Ports.PortScanner.MaxTotalAttempts)
         { ErrorText = "This scan is too large. Reduce the number of hosts or ports."; return; }
+
+        var external = hosts.Where(h => !SubnetCalculator.IsAllowedScanTarget(h)).ToList();
+        if (external.Count > 0)
+        {
+            var shown = external.Count <= 3 ? string.Join(", ", external) : $"{external[0]} and {external.Count - 1:N0} more";
+            if (!_dialogs.Confirm("Scan a target outside your local network?",
+                    $"You are about to run a TCP port scan against {shown}. This sends connection attempts across the internet. " +
+                    "Only continue if you own this system or have the owner's permission to test it; unauthorized scanning can be illegal and may be logged or blocked by the target. " +
+                    "ONYXNET will scan slowly (at most 16 connections at a time) and sends no data beyond the TCP handshake.",
+                    "I am authorized, start scan"))
+            {
+                ErrorText = "Scan not started.";
+                return;
+            }
+        }
 
         Results.Clear();
         OnPropertyChanged(nameof(CanExport));
@@ -132,7 +148,7 @@ public sealed partial class ScannerViewModel : ObservableObject
         try
         {
             var speed = SelectedSpeed;
-            _lastSummary = await _scanner.ScanAsync(hosts, ports, TimeSpan.FromMilliseconds(speed.TimeoutMs), speed.Parallel, progress, _cts.Token);
+            _lastSummary = await _scanner.ScanAsync(hosts, ports, TimeSpan.FromMilliseconds(speed.TimeoutMs), speed.Parallel, progress, _cts.Token, allowPublicTargets: external.Count > 0);
             foreach (var h in _lastSummary.Hits) Results.Add(h);
             _lastTargetText = TargetText;
             _lastPortText = PortsText;

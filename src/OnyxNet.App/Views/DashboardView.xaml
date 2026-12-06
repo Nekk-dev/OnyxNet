@@ -36,43 +36,43 @@
             <Rectangle Grid.Row="1" Style="{StaticResource Divider}" Margin="0,20,0,20"/>
 
             <!-- Statistics -->
-            <UniformGrid Grid.Row="2" Rows="1" Columns="6">
-                <Border Style="{StaticResource Panel}" Margin="0,0,8,0">
+            <UniformGrid x:Name="StatsGrid" Grid.Row="2" Columns="6" Margin="-4,-4">
+                <Border Style="{StaticResource Panel}" Margin="4">
                     <StackPanel>
                         <TextBlock Text="ACTIVE CONNECTIONS" Style="{StaticResource StatLabel}"/>
                         <TextBlock Text="{Binding ActiveConnections}" Style="{StaticResource StatValue}"/>
                         <TextBlock Text="{Binding ActiveConnectionsNote}" Style="{StaticResource Secondary}"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Panel}" Margin="4,0">
+                <Border Style="{StaticResource Panel}" Margin="4">
                     <StackPanel>
                         <TextBlock Text="DOWNLOAD SPEED" Style="{StaticResource StatLabel}"/>
-                        <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
-                        <TextBlock Text="Traffic engine: Phase 4" Style="{StaticResource Secondary}"/>
+                        <TextBlock Text="{Binding DownloadSpeed}" Style="{StaticResource StatValue}" FontSize="22" Margin="0,12,0,6"/>
+                        <TextBlock Text="{Binding DownloadSpeedNote}" Style="{StaticResource Secondary}"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Panel}" Margin="4,0">
+                <Border Style="{StaticResource Panel}" Margin="4">
                     <StackPanel>
                         <TextBlock Text="UPLOAD SPEED" Style="{StaticResource StatLabel}"/>
-                        <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
-                        <TextBlock Text="Traffic engine: Phase 4" Style="{StaticResource Secondary}"/>
+                        <TextBlock Text="{Binding UploadSpeed}" Style="{StaticResource StatValue}" FontSize="22" Margin="0,12,0,6"/>
+                        <TextBlock Text="{Binding UploadSpeedNote}" Style="{StaticResource Secondary}"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Panel}" Margin="4,0">
+                <Border Style="{StaticResource Panel}" Margin="4">
                     <StackPanel>
                         <TextBlock Text="CONNECTED DEVICES" Style="{StaticResource StatLabel}"/>
                         <TextBlock Text="{Binding ConnectedDevices}" Style="{StaticResource StatValue}"/>
                         <TextBlock Text="{Binding ConnectedDevicesNote}" Style="{StaticResource Secondary}"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Panel}" Margin="4,0">
+                <Border Style="{StaticResource Panel}" Margin="4">
                     <StackPanel>
                         <TextBlock Text="LISTENING PORTS" Style="{StaticResource StatLabel}"/>
                         <TextBlock Text="{Binding ListeningPorts}" Style="{StaticResource StatValue}"/>
                         <TextBlock Text="{Binding ListeningPortsNote}" Style="{StaticResource Secondary}"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Panel}" Margin="8,0,0,0">
+                <Border Style="{StaticResource Panel}" Margin="4">
                     <StackPanel>
                         <TextBlock Text="SECURITY ALERTS" Style="{StaticResource StatLabel}"/>
                         <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
@@ -100,16 +100,22 @@
 
                 <Border Style="{StaticResource Panel}" Margin="0,0,8,16" Height="210">
                     <Grid>
-                        <TextBlock Text="Download speed over time" Style="{StaticResource SectionHeading}" FontSize="14"/>
-                        <TextBlock Text="Not available in this version. Adapter throughput arrives in Phase 4." Style="{StaticResource Secondary}"
-                                   VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"/>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Download speed over time" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                            <TextBlock Text="Last 5 min" Style="{StaticResource Muted}" Margin="10,3,0,0"/>
+                        </StackPanel>
+                        <controls:SparklineChart Grid.Row="1" Margin="0,10,0,0" Kind="BytesPerSecond" Values="{Binding DownloadHistory}" EmptyText="Measuring…"/>
                     </Grid>
                 </Border>
                 <Border Grid.Column="1" Style="{StaticResource Panel}" Margin="8,0,8,16" Height="210">
                     <Grid>
-                        <TextBlock Text="Upload speed over time" Style="{StaticResource SectionHeading}" FontSize="14"/>
-                        <TextBlock Text="Not available in this version. Adapter throughput arrives in Phase 4." Style="{StaticResource Secondary}"
-                                   VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="None"/>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Upload speed over time" Style="{StaticResource SectionHeading}" FontSize="14"/>
+                            <TextBlock Text="Last 5 min" Style="{StaticResource Muted}" Margin="10,3,0,0"/>
+                        </StackPanel>
+                        <controls:SparklineChart Grid.Row="1" Margin="0,10,0,0" Kind="BytesPerSecond" Values="{Binding UploadHistory}" EmptyText="Measuring…"/>
                     </Grid>
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource Panel}" Margin="8,0,0,16" Height="210">
@@ -146,7 +152,7 @@
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                         <StackPanel>
                             <TextBlock Text="Connections by application" Style="{StaticResource SectionHeading}" FontSize="14"/>
-                            <TextBlock Text="Established TCP connections per process. Bandwidth per application: Phase 4." Style="{StaticResource Secondary}" Margin="0,2,0,14"/>
+                            <TextBlock Text="Established TCP connections per process. This is not bandwidth." Style="{StaticResource Secondary}" Margin="0,2,0,14"/>
                         </StackPanel>
                         <ItemsControl Grid.Row="1" ItemsSource="{Binding TopApplications}">
                             <ItemsControl.ItemTemplate>

@@ -9,27 +9,40 @@ namespace OnyxNet.Network.Ports;
 
 /// <summary>
 /// TCP connect scanner for networks the user owns. It only completes the TCP handshake and closes the socket at once:
-/// no payload is sent, no banners are read. Targets must be private/local IPv4 addresses (enforced here, not only in the UI).
+/// no payload is sent, no banners are read. Private/local IPv4 targets are always allowed; public targets only when the
+/// caller passes allowPublicTargets after the user confirmed authorization, and then with stricter limits (enforced here, not only in the UI).
 /// </summary>
 public sealed class PortScanner : IPortScanner
 {
     public const int MaxPorts = 100;
     public const int MaxTotalAttempts = 60_000;
     public const int MaxParallelLimit = 64;
+    public const int PublicMaxParallel = 16;
+    public static readonly TimeSpan PublicMinTimeout = TimeSpan.FromMilliseconds(1500);
 
     public async Task<PortScanSummary> ScanAsync(
         IReadOnlyList<IPAddress> hosts, IReadOnlyList<int> ports, TimeSpan connectTimeout, int maxParallel,
-        IProgress<PortScanProgress>? progress, CancellationToken ct)
+        IProgress<PortScanProgress>? progress, CancellationToken ct, bool allowPublicTargets = false)
     {
         if (hosts.Count == 0 || ports.Count == 0) throw new ArgumentException("Nothing to scan.");
         if (hosts.Count > SubnetCalculator.MaxScanHosts) throw new ArgumentException($"At most {SubnetCalculator.MaxScanHosts} hosts per scan.");
         if (ports.Count > MaxPorts) throw new ArgumentException($"At most {MaxPorts} ports per scan.");
         if ((long)hosts.Count * ports.Count > MaxTotalAttempts) throw new ArgumentException("This scan is too large. Reduce the hosts or ports.");
-        var refused = hosts.FirstOrDefault(h => !SubnetCalculator.IsAllowedScanTarget(h));
-        if (refused is not null) throw new ArgumentException($"{refused} is not a private or local address and will not be scanned.");
+        var refused = hosts.FirstOrDefault(h => !SubnetCalculator.IsAllowedScanTarget(h) && !(allowPublicTargets && SubnetCalculator.IsPublicScannable(h)));
+        if (refused is not null)
+            throw new ArgumentException(allowPublicTargets
+                ? $"{refused} is not a valid scan target."
+                : $"{refused} is not a private or local address and will not be scanned without explicit confirmation.");
 
         var parallel = Math.Clamp(maxParallel, 1, MaxParallelLimit);
         var timeout = connectTimeout < TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : connectTimeout;
+        if (hosts.Any(h => !SubnetCalculator.IsAllowedScanTarget(h)))
+        {
+            // Targets outside the local network: stay gentle and allow for internet latency.
+            if (hosts.Count > SubnetCalculator.MaxPublicScanHosts) throw new ArgumentException($"At most {SubnetCalculator.MaxPublicScanHosts} addresses per scan when public addresses are included.");
+            parallel = Math.Min(parallel, PublicMaxParallel);
+            if (timeout < PublicMinTimeout) timeout = PublicMinTimeout;
+        }
         var total = hosts.Count * ports.Count;
         var hits = new System.Collections.Concurrent.ConcurrentBag<PortScanHit>();
         var completed = 0;

@@ -121,7 +121,7 @@ public interface IPortScanner
 {
     Task<PortScanSummary> ScanAsync(
         IReadOnlyList<System.Net.IPAddress> hosts, IReadOnlyList<int> ports, TimeSpan connectTimeout, int maxParallel,
-        IProgress<PortScanProgress>? progress, CancellationToken ct);
+        IProgress<PortScanProgress>? progress, CancellationToken ct, bool allowPublicTargets = false);
 }
 
 public sealed record FirewallRuleInfo(string Name, string? ProgramPath, string Protocol, string LocalPorts, string Profiles);
@@ -145,4 +145,31 @@ public interface IPublicIpLookup
     /// <summary>Contacts an external service. Must only be called after explicit user confirmation.</summary>
     Task<string> LookupAsync(CancellationToken ct = default);
     string ServiceHost { get; }
+}
+
+/// <summary>Reads the byte counters of every network interface. Needs no administrator rights.</summary>
+public interface IInterfaceCounterReader
+{
+    IReadOnlyList<InterfaceCounters> Read();
+}
+
+public interface ITrafficMonitor
+{
+    TrafficSnapshot? Latest { get; }
+    /// <summary>Recent per-second samples of the combined rate (oldest first), at most <see cref="HistoryCapacity"/>.</summary>
+    IReadOnlyList<(double Down, double Up)> RecentRates { get; }
+    int HistoryCapacity { get; }
+    event EventHandler<TrafficSnapshot>? SnapshotUpdated;
+    /// <summary>Writes the open minute to the database now (used before the UI reads history).</summary>
+    Task FlushAsync(CancellationToken ct = default);
+}
+
+public interface ITrafficRepository
+{
+    /// <summary>Adds the bytes to the matching minute bucket, creating it if needed.</summary>
+    Task AddAsync(IReadOnlyList<TrafficBucket> buckets, CancellationToken ct = default);
+    Task<IReadOnlyList<TrafficPoint>> GetMinutesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default);
+    Task<IReadOnlyList<AdapterTrafficTotal>> GetAdapterTotalsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default);
+    Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct = default);
+    Task ClearAsync(CancellationToken ct = default);
 }

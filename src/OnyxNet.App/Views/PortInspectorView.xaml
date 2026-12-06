@@ -94,12 +94,12 @@
                     <ComboBox ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}" DisplayMemberPath="Label" IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"/>
                     <TextBlock Text="{Binding SubnetText}" Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,6,0,0"/>
 
-                    <TextBlock Text="Target (IP address, subnet or range)" Style="{StaticResource FormLabel}"/>
+                    <TextBlock Text="Target (IPv4 address, subnet or range)" Style="{StaticResource FormLabel}"/>
                     <TextBox Text="{Binding TargetText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"
                              ToolTip="Examples: 192.168.1.20 · 192.168.1.0/24 · 192.168.1.10-192.168.1.50"/>
                     <Button Content="Use adapter subnet" Command="{Binding UseAdapterSubnetCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="10,4"/>
                     <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="None" Margin="0,6,0,0"
-                               Text="Only private ranges (10.x, 172.16-31.x, 192.168.x), loopback and link-local are accepted. Public addresses are refused. Up to 1,024 addresses per scan."/>
+                               Text="Local addresses (10.x, 172.16-31.x, 192.168.x, loopback, link-local): up to 1,024 per scan. Other IPv4 addresses can be scanned after an extra per-scan confirmation, up to 256 per scan, slower and at most 16 connections at a time."/>
 
                     <TextBlock Text="TCP ports" Style="{StaticResource FormLabel}"/>
                     <TextBox Text="{Binding PortsText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="False" MinHeight="64"
@@ -110,10 +110,10 @@
                     <ComboBox ItemsSource="{Binding Speeds}" SelectedItem="{Binding SelectedSpeed}" DisplayMemberPath="Label" IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"/>
 
                     <CheckBox IsChecked="{Binding IsAuthorized}" Margin="0,18,0,0" Foreground="{StaticResource TextPrimaryBrush}"
-                              Content="I own this network or am authorized to scan it." IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"/>
+                              Content="I own this target or am authorized to scan it." IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"/>
 
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                        <Button Style="{StaticResource PrimaryButton}" Content="Start scan" Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}" MinWidth="110"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="Start scan" Command="{Binding StartCommand}" MinWidth="110"/>
                         <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="8,0,0,0" MinWidth="80"
                                 Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}"/>
                     </StackPanel>
@@ -146,7 +146,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="None" MaxWidth="360"
-                               Text="No results yet. Pick a network you own, confirm authorization and start a scan."
+                               Text="No results yet. Choose a target you own or are authorized to scan, tick the confirmation and start a scan."
                                Visibility="{Binding Results.Count, Converter={StaticResource NonZeroToVisible}, ConverterParameter=zero}"/>
                 </Grid>
                 <StackPanel Grid.Row="2" Margin="0,10,0,0">

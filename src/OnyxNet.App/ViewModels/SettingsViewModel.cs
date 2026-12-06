@@ -11,6 +11,8 @@ namespace OnyxNet.App.ViewModels;
 
 public sealed record IntervalOption(string Label, int Milliseconds);
 
+public sealed record RetentionOption(string Label, int Days);
+
 public sealed partial class SettingsViewModel : PageViewModelBase, INavigationAware
 {
     private readonly ISettingsStore _settings;
@@ -18,16 +20,21 @@ public sealed partial class SettingsViewModel : PageViewModelBase, INavigationAw
     private readonly IConnectionMonitor _monitor;
     private readonly IAppStatusService _status;
     private readonly IUiDispatcher _ui;
+    private readonly ITrafficRepository _traffic;
+    private readonly IDialogService _dialogs;
     private bool _loading;
 
     public SettingsViewModel(ISettingsStore settings, ITrustedItemStore trusted, IConnectionMonitor monitor,
-        IAppStatusService status, IUiDispatcher ui)
+        IAppStatusService status, IUiDispatcher ui, ITrafficRepository traffic, IDialogService dialogs)
     {
         _settings = settings;
         _trusted = trusted;
         _monitor = monitor;
         _status = status;
         _ui = ui;
+        _traffic = traffic;
+        _dialogs = dialogs;
+        _selectedRetention = RetentionOptions[1];
         _selectedInterval = Intervals[2];
         _status.Changed += (_, _) => _ui.Post(RefreshEngineInfo);
         RefreshEngineInfo();
@@ -50,6 +57,13 @@ public sealed partial class SettingsViewModel : PageViewModelBase, INavigationAw
     public string LogDirectory => AppPaths.LogDirectory;
     public string VersionText => $"ONYXNET {_status.Version}";
 
+    public IReadOnlyList<RetentionOption> RetentionOptions { get; } =
+    [
+        new("7 days", 7), new("30 days (default)", 30), new("90 days", 90), new("1 year", 365),
+    ];
+
+    [ObservableProperty] private RetentionOption _selectedRetention;
+    [ObservableProperty] private string? _privacyNote;
     [ObservableProperty] private IntervalOption _selectedInterval;
     [ObservableProperty] private string _engineText = "";
     [ObservableProperty] private string _privilegeText = "";
@@ -69,6 +83,13 @@ public sealed partial class SettingsViewModel : PageViewModelBase, INavigationAw
             }
         }
         finally { _loading = false; }
+        _loading = true;
+        try
+        {
+            if (int.TryParse(await _settings.GetAsync(SettingKeys.TrafficRetentionDays), out var days))
+                SelectedRetention = RetentionOptions.FirstOrDefault(o => o.Days == days) ?? SelectedRetention;
+        }
+        finally { _loading = false; }
         await ReloadTrustedAsync();
     }
 
@@ -79,6 +100,22 @@ public sealed partial class SettingsViewModel : PageViewModelBase, INavigationAw
         if (_loading || value is null) return;
         _monitor.Interval = TimeSpan.FromMilliseconds(value.Milliseconds);
         _ = _settings.SetAsync(SettingKeys.RefreshIntervalMs, value.Milliseconds.ToString());
+    }
+
+    partial void OnSelectedRetentionChanged(RetentionOption value)
+    {
+        if (_loading || value is null) return;
+        _ = _settings.SetAsync(SettingKeys.TrafficRetentionDays, value.Days.ToString());
+        PrivacyNote = $"Traffic history will be kept for {value.Label.Replace(" (default)", "")}. Older records are removed automatically.";
+    }
+
+    [RelayCommand]
+    private async Task ClearTrafficHistoryAsync()
+    {
+        if (!_dialogs.Confirm("Clear traffic history",
+                "This permanently deletes the recorded traffic totals stored on this computer.", "Clear history")) return;
+        await _traffic.ClearAsync();
+        PrivacyNote = "Traffic history was cleared.";
     }
 
     private void RefreshEngineInfo()
