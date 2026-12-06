@@ -94,4 +94,10 @@ The WPF project can be *compiled* on Linux/macOS (`EnableWindowsTargeting`), but
 
 ## Verification
 
-See the end of this file for what was checked where (updated for each build).
+Checked automatically (Linux build and the Windows CI run of the latest commit on PR #5):
+
+* 185 unit tests: parsers, filters, monitors, storage and migrations, scanner, traffic maths, security rules and sensitivity, P2P classifier and tracker, session repository, network map builder and layout, flow summary.
+* On a real Windows runner, elevated, `OnyxNet.exe --self-test`: all nine pages open without errors and are screenshotted; the connection and traffic engines deliver data; the security engine reads the firewall; the kernel network trace attributes a real download to the app's own process (549,520 B received from the HTTPS peer for a 539,432 B page) and shows a UDP datagram to 1.1.1.1:53 as a UDP peer in the P2P Tracker; a P2P session is saved and read back; traffic by protocol and remote address is filled; *Start with Windows* is turned on, read back and off; interface size 125% is applied; alert sensitivity "High only" leaves only high alerts active; the database is compacted.
+* The installer builds (Inno Setup), installs silently, the program is present, and it uninstalls silently.
+
+**Not verified:** the new pages have been opened and screenshotted on the CI runner, but not looked at or used on a real desktop by the author (classification of a real peer-to-peer game, the look of the map with many nodes, zoom and pan by hand, the file dialogs). The firewall rule creation action, the code-signing script (no certificate), and the visual match to ONYXWARE (no screenshots were provided) have not been verified.
