@@ -170,6 +170,48 @@ public interface ITrafficRepository
     Task AddAsync(IReadOnlyList<TrafficBucket> buckets, CancellationToken ct = default);
     Task<IReadOnlyList<TrafficPoint>> GetMinutesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default);
     Task<IReadOnlyList<AdapterTrafficTotal>> GetAdapterTotalsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default);
+    Task<IReadOnlyList<ProcessTrafficTotal>> GetProcessTotalsAsync(DateTimeOffset from, DateTimeOffset to, int top, CancellationToken ct = default);
     Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct = default);
     Task ClearAsync(CancellationToken ct = default);
+}
+
+/// <summary>A source of per-process byte counts (the Windows kernel network trace in production).</summary>
+public interface INetworkByteSource : IDisposable
+{
+    event Action<NetworkBytes>? BytesTransferred;
+    void Start();
+}
+
+public interface IProcessTrafficMonitor
+{
+    ProcessTrafficState State { get; }
+    string? Detail { get; }
+    IReadOnlyList<ProcessTraffic> Current { get; }
+    event EventHandler? Updated;
+    Task FlushAsync(CancellationToken ct = default);
+}
+
+public interface ISecurityAlertRepository
+{
+    Task<IReadOnlyList<SecurityAlert>> LoadAsync(DateTimeOffset since, CancellationToken ct = default);
+    Task<long> InsertAsync(SecurityFinding finding, DateTimeOffset now, CancellationToken ct = default);
+    Task TouchAsync(long id, DateTimeOffset lastSeen, CancellationToken ct = default);
+    Task SetStatusAsync(long id, AlertStatus status, CancellationToken ct = default);
+    Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct = default);
+    Task ClearAsync(CancellationToken ct = default);
+}
+
+public interface ISecurityMonitor
+{
+    /// <summary>All alerts of the last 30 days, newest and most severe first.</summary>
+    IReadOnlyList<SecurityAlert> Alerts { get; }
+    FirewallSnapshot? Firewall { get; }
+    DateTimeOffset? LastEvaluated { get; }
+    IReadOnlyList<SecurityRuleInfo> Rules { get; }
+    event EventHandler? AlertsChanged;
+    Task SetStatusAsync(string alertKey, AlertStatus status);
+    /// <summary>Adds the process to the trusted list; its connections stop raising process-based alerts.</summary>
+    Task TrustProcessAsync(string trustKey, string? note);
+    Task RefreshFirewallAsync(CancellationToken ct = default);
+    Task ClearHistoryAsync();
 }

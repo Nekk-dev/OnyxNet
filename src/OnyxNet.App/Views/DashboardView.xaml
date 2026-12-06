@@ -75,8 +75,8 @@
                 <Border Style="{StaticResource Panel}" Margin="4">
                     <StackPanel>
                         <TextBlock Text="SECURITY ALERTS" Style="{StaticResource StatLabel}"/>
-                        <TextBlock Text="Unavailable" Style="{StaticResource StatUnavailable}"/>
-                        <TextBlock Text="Security Center: Phase 5" Style="{StaticResource Secondary}"/>
+                        <TextBlock Text="{Binding SecurityAlerts}" Style="{StaticResource StatValue}"/>
+                        <TextBlock Text="{Binding SecurityAlertsNote}" Style="{StaticResource Secondary}"/>
                     </StackPanel>
                 </Border>
             </UniformGrid>

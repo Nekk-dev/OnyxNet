@@ -133,6 +133,18 @@ internal static class Migrator
         DROP INDEX IF EXISTS IX_TrafficStats_Bucket;
         CREATE UNIQUE INDEX UX_TrafficStats_Bucket ON TrafficStats(BucketStart, Scope, ScopeKey);
         """,
+        """
+        ALTER TABLE SecurityAlerts ADD COLUMN AlertKey TEXT;
+        ALTER TABLE SecurityAlerts ADD COLUMN RuleId TEXT;
+        ALTER TABLE SecurityAlerts ADD COLUMN Title TEXT;
+        ALTER TABLE SecurityAlerts ADD COLUMN Evidence TEXT;
+        ALTER TABLE SecurityAlerts ADD COLUMN LastSeen TEXT;
+        ALTER TABLE SecurityAlerts ADD COLUMN ExecutablePath TEXT;
+        ALTER TABLE SecurityAlerts ADD COLUMN ConnectionKey TEXT;
+        ALTER TABLE SecurityAlerts ADD COLUMN DeviceKey TEXT;
+        ALTER TABLE SecurityAlerts ADD COLUMN TrustKey TEXT;
+        CREATE UNIQUE INDEX UX_SecurityAlerts_Key ON SecurityAlerts(AlertKey) WHERE AlertKey IS NOT NULL;
+        """,
     ];
 
     public static int Apply(SqliteConnection conn, ILogger log)

@@ -31,3 +31,39 @@ public interface IDialogService
 
     void Show(string title, string message, IEnumerable<DialogField>? fields = null);
 }
+
+/// <summary>Restarts ONYXNET with administrator rights, only when the user asks for a feature that needs it.</summary>
+public interface IElevationService
+{
+    /// <summary>Starts an elevated copy of this program (Windows shows the UAC prompt) and closes this one. Returns an error text, or null if the new copy was started.</summary>
+    string? RestartAsAdministrator();
+}
+
+public sealed class ElevationService : IElevationService
+{
+    public string? RestartAsAdministrator()
+    {
+        var path = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(path)) return "The program path could not be determined.";
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WorkingDirectory = System.IO.Path.GetDirectoryName(path) ?? Environment.CurrentDirectory,
+            });
+            if (p is null) return "Windows did not start the elevated copy.";
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return "The administrator prompt was cancelled. ONYXNET keeps running as a standard user.";
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return ex.Message;
+        }
+        Application.Current.Dispatcher.BeginInvoke(() => Application.Current.Shutdown());
+        return null;
+    }
+}

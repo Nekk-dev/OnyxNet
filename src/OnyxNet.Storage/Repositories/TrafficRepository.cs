@@ -9,6 +9,8 @@ public sealed class TrafficRepository : ITrafficRepository
 {
     public const string AdapterScope = "adapter";
     public const string MeasuredAccuracy = "measured";
+    public const string ProcessScope = "process";
+    public const string ProcessAccuracy = "measured (ETW, per process)";
 
     private readonly Database _db;
     public TrafficRepository(Database db) => _db = db;
@@ -41,17 +43,19 @@ public sealed class TrafficRepository : ITrafficRepository
         var key = cmd.Parameters.Add("$key", Microsoft.Data.Sqlite.SqliteType.Text);
         var down = cmd.Parameters.Add("$down", Microsoft.Data.Sqlite.SqliteType.Integer);
         var up = cmd.Parameters.Add("$up", Microsoft.Data.Sqlite.SqliteType.Integer);
-        cmd.Parameters.AddWithValue("$scope", AdapterScope);
-        cmd.Parameters.AddWithValue("$acc", MeasuredAccuracy);
+        var scope = cmd.Parameters.Add("$scope", Microsoft.Data.Sqlite.SqliteType.Text);
+        var acc = cmd.Parameters.Add("$acc", Microsoft.Data.Sqlite.SqliteType.Text);
         foreach (var b in buckets)
         {
             ct.ThrowIfCancellationRequested();
+            scope.Value = b.Scope;
+            acc.Value = b.Scope == ProcessScope ? ProcessAccuracy : MeasuredAccuracy;
             t.Value = Stamp(b.MinuteStart);
             key.Value = b.AdapterId;
             down.Value = b.BytesDown;
             up.Value = b.BytesUp;
             cmd.ExecuteNonQuery();
-            if (b.AdapterName is not null)
+            if (b.AdapterName is not null && b.Scope == AdapterScope)
             {
                 nid.Value = b.AdapterId;
                 nname.Value = b.AdapterName;
@@ -99,6 +103,25 @@ public sealed class TrafficRepository : ITrafficRepository
         while (r.Read())
             list.Add(new AdapterTrafficTotal(r.GetString(0), r.GetString(1), r.GetInt64(2), r.GetInt64(3)));
         return (IReadOnlyList<AdapterTrafficTotal>)list;
+    }, ct);
+
+    public Task<IReadOnlyList<ProcessTrafficTotal>> GetProcessTotalsAsync(DateTimeOffset from, DateTimeOffset to, int top, CancellationToken ct = default) => Task.Run(() =>
+    {
+        using var c = _db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT ScopeKey, SUM(BytesDown), SUM(BytesUp) FROM TrafficStats
+            WHERE Scope = $scope AND BucketStart >= $from AND BucketStart <= $to
+            GROUP BY ScopeKey ORDER BY SUM(BytesDown) + SUM(BytesUp) DESC LIMIT $top
+            """;
+        cmd.Parameters.AddWithValue("$scope", ProcessScope);
+        cmd.Parameters.AddWithValue("$from", Stamp(from));
+        cmd.Parameters.AddWithValue("$to", Stamp(to));
+        cmd.Parameters.AddWithValue("$top", top);
+        var list = new List<ProcessTrafficTotal>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(new ProcessTrafficTotal(r.GetString(0), r.GetInt64(1), r.GetInt64(2)));
+        return (IReadOnlyList<ProcessTrafficTotal>)list;
     }, ct);
 
     public Task<int> DeleteOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct = default) => Task.Run(() =>

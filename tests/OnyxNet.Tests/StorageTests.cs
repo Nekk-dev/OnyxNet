@@ -25,7 +25,7 @@ public sealed class StorageTests : IDisposable
     [Fact]
     public void Migration_creates_all_required_tables_and_is_idempotent()
     {
-        Assert.Equal(3, _db.Initialize());
+        Assert.Equal(4, _db.Initialize());
         using var c = _db.Open();
         using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table'";

@@ -24,15 +24,17 @@ public sealed partial class DashboardViewModel : PageViewModelBase
     private readonly IConnectionMonitor _monitor;
     private readonly IDeviceMonitor _devices;
     private readonly ITrafficMonitor _traffic;
+    private readonly ISecurityMonitor _security;
     private readonly IUiDispatcher _ui;
     private readonly INavigationService _navigation;
     private readonly Queue<double> _history = new();
 
-    public DashboardViewModel(IConnectionMonitor monitor, IDeviceMonitor devices, ITrafficMonitor traffic, IUiDispatcher ui, INavigationService navigation)
+    public DashboardViewModel(IConnectionMonitor monitor, IDeviceMonitor devices, ITrafficMonitor traffic, ISecurityMonitor security, IUiDispatcher ui, INavigationService navigation)
     {
         _monitor = monitor;
         _devices = devices;
         _traffic = traffic;
+        _security = security;
         _ui = ui;
         _navigation = navigation;
         _monitor.SnapshotUpdated += (_, s) => _ui.Post(() => Apply(s));
@@ -40,6 +42,8 @@ public sealed partial class DashboardViewModel : PageViewModelBase
         _devices.ActivityRaised += (_, e) => _ui.Post(() => AddActivity(e));
         _devices.DevicesUpdated += (_, _) => _ui.Post(ApplyDevices);
         _traffic.SnapshotUpdated += (_, s) => _ui.Post(() => ApplyTraffic(s));
+        _security.AlertsChanged += (_, _) => _ui.Post(ApplySecurity);
+        ApplySecurity();
         if (_monitor.Latest is { } latest) Apply(latest);
         if (_traffic.Latest is { } tl) ApplyTraffic(tl);
         ApplyDevices();
@@ -62,6 +66,8 @@ public sealed partial class DashboardViewModel : PageViewModelBase
     [ObservableProperty] private string _tcpUdpText = "No data yet";
     [ObservableProperty] private string _connectedDevices = "…";
     [ObservableProperty] private string _connectedDevicesNote = "Waiting for first reading";
+    [ObservableProperty] private string _securityAlerts = "…";
+    [ObservableProperty] private string _securityAlertsNote = "Checking…";
     [ObservableProperty] private string _downloadSpeed = "…";
     [ObservableProperty] private string _downloadSpeedNote = "Measuring…";
     [ObservableProperty] private string _uploadSpeed = "…";
@@ -109,6 +115,16 @@ public sealed partial class DashboardViewModel : PageViewModelBase
         foreach (var g in groups) TopApplications.Add(new UsageBar(g.Name, g.Count, (double)g.Count / max));
 
         LastUpdated = $"Updated {s.Timestamp:HH:mm:ss}";
+    }
+
+    private void ApplySecurity()
+    {
+        var open = _security.Alerts.Where(a => a.IsActive && a.Status == AlertStatus.New).ToList();
+        SecurityAlerts = open.Count.ToString("N0");
+        var h = open.Count(a => a.Finding.Risk == RiskLevel.High);
+        var m = open.Count(a => a.Finding.Risk == RiskLevel.Medium);
+        var l = open.Count(a => a.Finding.Risk == RiskLevel.Low);
+        SecurityAlertsNote = open.Count == 0 ? "Nothing needs attention" : $"{h:N0} high · {m:N0} medium · {l:N0} low";
     }
 
     private void ApplyTraffic(TrafficSnapshot s)

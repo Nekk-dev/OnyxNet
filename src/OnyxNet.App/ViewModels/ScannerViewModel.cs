@@ -1,8 +1,11 @@
 using System.IO;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Data;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OnyxNet.App.Navigation;
 using OnyxNet.App.Services;
 using OnyxNet.Core.Common;
 using OnyxNet.Core.Interfaces;
@@ -17,6 +20,26 @@ public sealed record AdapterChoice(AdapterInfo Adapter)
 
 public sealed record ScanSpeed(string Label, int TimeoutMs, int Parallel);
 
+/// <summary>One menu entry of the result action menu. A null entry in the list is a separator.</summary>
+public sealed record ScanAction(string Header, Func<Task> Run);
+
+public sealed class PortResultRow
+{
+    public PortResultRow(PortScanResult r) => Result = r;
+    public PortScanResult Result { get; }
+    public string Host => Result.Host.ToString();
+    public int Port => Result.Port;
+    public bool IsOpen => Result.State == PortState.Open;
+    public string Service => Result.TypicalService ?? "Unknown";
+    public string StateText => Result.State switch
+    {
+        PortState.Open => "Open",
+        PortState.Closed => "Closed",
+        PortState.Filtered => "Filtered / no answer",
+        _ => "Unreachable",
+    };
+}
+
 public sealed partial class ScannerViewModel : ObservableObject
 {
     private readonly IAdapterProvider _adapters;
@@ -24,25 +47,31 @@ public sealed partial class ScannerViewModel : ObservableObject
     private readonly IAppStatusService _status;
     private readonly IUiDispatcher _ui;
     private readonly IDialogService _dialogs;
+    private readonly INavigationService _navigation;
+    private readonly ICollectionView _resultsView;
     private CancellationTokenSource? _cts;
     private PortScanSummary? _lastSummary;
     private string _lastTargetText = "";
     private string _lastPortText = "";
 
-    public ScannerViewModel(IAdapterProvider adapters, IPortScanner scanner, IAppStatusService status, IUiDispatcher ui, IDialogService dialogs)
+    public ScannerViewModel(IAdapterProvider adapters, IPortScanner scanner, IAppStatusService status, IUiDispatcher ui, IDialogService dialogs, INavigationService navigation)
     {
         _adapters = adapters;
         _scanner = scanner;
         _status = status;
         _ui = ui;
         _dialogs = dialogs;
+        _navigation = navigation;
+        _resultsView = CollectionViewSource.GetDefaultView(Results);
+        _resultsView.Filter = o => !ShowOpenOnly || o is PortResultRow { IsOpen: true };
         _selectedSpeed = Speeds[0];
         _portsText = string.Join(", ", WellKnownPorts.DefaultScanPorts);
         ReloadAdapters();
     }
 
     public ObservableCollection<AdapterChoice> Adapters { get; } = [];
-    public ObservableCollection<PortScanHit> Results { get; } = [];
+    public ObservableCollection<PortResultRow> Results { get; } = [];
+    public ICollectionView ResultsView => _resultsView;
 
     public IReadOnlyList<ScanSpeed> Speeds { get; } =
     [
@@ -56,6 +85,8 @@ public sealed partial class ScannerViewModel : ObservableObject
     [ObservableProperty] private string _portsText;
     [ObservableProperty] private ScanSpeed _selectedSpeed;
     [ObservableProperty] private bool _isAuthorized;
+    [ObservableProperty] private bool _showOpenOnly;
+    [ObservableProperty] private string _resultsSummary = "";
     [ObservableProperty] private bool _isScanning;
     [ObservableProperty] private double _progressValue;
     [ObservableProperty] private string? _progressText;
@@ -66,6 +97,8 @@ public sealed partial class ScannerViewModel : ObservableObject
     /// <summary>The button stays clickable until a scan runs; a missing confirmation is explained on click instead of greying it out.</summary>
     public bool CanStart => !IsScanning;
     public bool CanExport => Results.Count > 0 && !IsScanning;
+
+    partial void OnShowOpenOnlyChanged(bool value) => _resultsView.Refresh();
 
     partial void OnIsAuthorizedChanged(bool value) { if (value) ErrorText = null; }
     partial void OnIsScanningChanged(bool value) { OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(CanExport)); }
@@ -132,6 +165,7 @@ public sealed partial class ScannerViewModel : ObservableObject
         }
 
         Results.Clear();
+        ResultsSummary = "";
         OnPropertyChanged(nameof(CanExport));
         IsScanning = true;
         ProgressValue = 0;
@@ -149,7 +183,10 @@ public sealed partial class ScannerViewModel : ObservableObject
         {
             var speed = SelectedSpeed;
             _lastSummary = await _scanner.ScanAsync(hosts, ports, TimeSpan.FromMilliseconds(speed.TimeoutMs), speed.Parallel, progress, _cts.Token, allowPublicTargets: external.Count > 0);
-            foreach (var h in _lastSummary.Hits) Results.Add(h);
+            foreach (var r in _lastSummary.Results) Results.Add(new PortResultRow(r));
+            var counts = _lastSummary.Results.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
+            ResultsSummary = $"{counts.GetValueOrDefault(PortState.Open):N0} open · {counts.GetValueOrDefault(PortState.Closed):N0} closed · "
+                           + $"{counts.GetValueOrDefault(PortState.Filtered):N0} filtered / no answer · {counts.GetValueOrDefault(PortState.Unreachable):N0} unreachable";
             _lastTargetText = TargetText;
             _lastPortText = PortsText;
             ResultText = $"{(_lastSummary.Cancelled ? "Scan cancelled. " : "")}Checked {_lastSummary.HostsScanned:N0} host(s) × {_lastSummary.PortsPerHost:N0} port(s) in {_lastSummary.Elapsed.TotalSeconds:N1} s: {_lastSummary.Hits.Count:N0} open port(s). "
@@ -184,7 +221,7 @@ public sealed partial class ScannerViewModel : ObservableObject
         if (dialog.ShowDialog() != true) return;
         try
         {
-            File.WriteAllText(dialog.FileName, BuildCsv(Results), new UTF8Encoding(true));
+            File.WriteAllText(dialog.FileName, BuildCsv(Results.Select(r => r.Result)), new UTF8Encoding(true));
             Toast = $"Exported {Results.Count:N0} rows";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -193,12 +230,62 @@ public sealed partial class ScannerViewModel : ObservableObject
         }
     }
 
-    public static string BuildCsv(IEnumerable<PortScanHit> hits)
+    public static string BuildCsv(IEnumerable<PortScanResult> results)
     {
-        var sb = new StringBuilder("Host,Port,Protocol,Typical service for this port\r\n");
-        foreach (var h in hits)
-            sb.Append(h.Host).Append(',').Append(h.Port).Append(",TCP,").Append(Csv(h.TypicalService ?? "")).Append("\r\n");
+        var sb = new StringBuilder("Host,Port,Protocol,State,Typical service for this port\r\n");
+        foreach (var r in results)
+            sb.Append(r.Host).Append(',').Append(r.Port).Append(",TCP,").Append(r.State).Append(',').Append(Csv(r.TypicalService ?? "")).Append("\r\n");
         return sb.ToString();
+    }
+
+    /// <summary>Actions offered for a result row. Network-wide actions only make sense for local addresses.</summary>
+    public IReadOnlyList<ScanAction?> ActionsFor(PortResultRow row)
+    {
+        var host = row.Result.Host;
+        var local = SubnetCalculator.IsAllowedScanTarget(host);
+        var actions = new List<ScanAction?>
+        {
+            new("Port info", () => { ShowPortInfo(row); return Task.CompletedTask; }),
+            new($"Scan this host (default ports)", () => ScanAsync(host.ToString(), string.Join(", ", WellKnownPorts.DefaultScanPorts))),
+            new($"Scan this host (ports 1-100)", () => ScanAsync(host.ToString(), "1-100")),
+        };
+        if (local)
+        {
+            var subnet = SubnetCalculator.NetworkText(host, 24);
+            actions.Add(null);
+            actions.Add(new($"Scan whole network {subnet} (default ports)", () => ScanAsync(subnet, string.Join(", ", WellKnownPorts.DefaultScanPorts))));
+            actions.Add(new($"Find other hosts with port {row.Port} open in {subnet}", () => ScanAsync(subnet, row.Port.ToString())));
+            actions.Add(new("Show devices on this network", () => { _navigation.NavigateTo(PageId.Devices); return Task.CompletedTask; }));
+        }
+        actions.Add(null);
+        actions.Add(new("Copy host:port", () =>
+        {
+            Toast = SystemActions.TryCopy($"{row.Host}:{row.Port}") ? $"Copied {row.Host}:{row.Port}" : "Clipboard is busy. Try again.";
+            return Task.CompletedTask;
+        }));
+        return actions;
+    }
+
+    private async Task ScanAsync(string target, string ports)
+    {
+        if (IsScanning) { Toast = "A scan is already running."; return; }
+        TargetText = target;
+        PortsText = ports;
+        await StartAsync();
+    }
+
+    private void ShowPortInfo(PortResultRow row)
+    {
+        var sameElsewhere = Results.Where(r => r.IsOpen && r.Port == row.Port && r.Host != row.Host).Select(r => r.Host).Take(10).ToList();
+        var fields = new List<DialogField>
+        {
+            new("Host", row.Host),
+            new("Port", $"{row.Port}/TCP"),
+            new("State in this scan", row.StateText),
+            new("Typical use", WellKnownPorts.Describe(row.Port)),
+        };
+        if (sameElsewhere.Count > 0) fields.Add(new("Also open on", string.Join(", ", sameElsewhere)));
+        _dialogs.Show($"Port {row.Port}", "The service name comes from the port number only. ONYXNET sends no data and reads no banners, so it cannot confirm what is really running.", fields);
     }
 
     private static string Csv(string s) => s.Contains(',') || s.Contains('"') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;

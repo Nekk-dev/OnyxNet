@@ -30,7 +30,14 @@ jobs:
           $p = Start-Process -FilePath "publish-standalone\OnyxNet.exe" -ArgumentList "--self-test" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Host "Self-test timed out"; $code = 1 } else { $code = $p.ExitCode }
           $dir = Join-Path $env:LOCALAPPDATA "ONYX\OnyxNet\selftest"
-          if (Test-Path "$dir\selftest.log") { Get-Content "$dir\selftest.log" } else { Write-Host "No self-test log was written" }
+          if (Test-Path "$dir\selftest.log") {
+            Get-Content "$dir\selftest.log"
+            # Annotations make the result readable from the check run without downloading logs.
+            $lines = @(Get-Content "$dir\selftest.log")
+            foreach ($l in $lines | Where-Object { $_ -notmatch '^OK page ' }) { Write-Host "::notice title=selftest::$l" }
+            $ok = ($lines | Where-Object { $_ -match '^OK page ' }).Count
+            Write-Host "::notice title=selftest-pages::$ok pages opened without errors"
+          } else { Write-Host "No self-test log was written" }
           $logs = Join-Path $env:LOCALAPPDATA "ONYX\OnyxNet\logs"
           if (Test-Path $logs) { Get-ChildItem $logs | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 } }
           if (Test-Path $dir) { Copy-Item $dir -Destination selftest-output -Recurse }
