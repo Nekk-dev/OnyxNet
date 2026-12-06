@@ -31,15 +31,16 @@ public sealed class EtwNetworkSource : INetworkByteSource
         {
             session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
             var kernel = session.Source.Kernel;
-            // On a receive the remote side is the packet's source; on a send it is the destination.
+            // The kernel reports the remote endpoint in daddr/dport for receives as well as sends (checked on Windows: using saddr on a
+            // receive returned this computer's own address).
             kernel.TcpIpSend += d => Emit(d.ProcessID, d.size, true, TransportProtocol.Tcp, d.daddr, d.dport);
-            kernel.TcpIpRecv += d => Emit(d.ProcessID, d.size, false, TransportProtocol.Tcp, d.saddr, d.sport);
+            kernel.TcpIpRecv += d => Emit(d.ProcessID, d.size, false, TransportProtocol.Tcp, d.daddr, d.dport);
             kernel.UdpIpSend += d => Emit(d.ProcessID, d.size, true, TransportProtocol.Udp, d.daddr, d.dport);
-            kernel.UdpIpRecv += d => Emit(d.ProcessID, d.size, false, TransportProtocol.Udp, d.saddr, d.sport);
+            kernel.UdpIpRecv += d => Emit(d.ProcessID, d.size, false, TransportProtocol.Udp, d.daddr, d.dport);
             kernel.TcpIpSendIPV6 += d => Emit(d.ProcessID, d.size, true, TransportProtocol.Tcp, d.daddr, d.dport);
-            kernel.TcpIpRecvIPV6 += d => Emit(d.ProcessID, d.size, false, TransportProtocol.Tcp, d.saddr, d.sport);
+            kernel.TcpIpRecvIPV6 += d => Emit(d.ProcessID, d.size, false, TransportProtocol.Tcp, d.daddr, d.dport);
             kernel.UdpIpSendIPV6 += d => Emit(d.ProcessID, d.size, true, TransportProtocol.Udp, d.daddr, d.dport);
-            kernel.UdpIpRecvIPV6 += d => Emit(d.ProcessID, d.size, false, TransportProtocol.Udp, d.saddr, d.sport);
+            kernel.UdpIpRecvIPV6 += d => Emit(d.ProcessID, d.size, false, TransportProtocol.Udp, d.daddr, d.dport);
         }
         catch
         {

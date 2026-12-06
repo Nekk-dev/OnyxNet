@@ -255,7 +255,9 @@ public partial class App : Application
             await Task.Delay(1500); // let the tracker tick once more
             var eps = tracker.Endpoints;
             var tcp = eps.FirstOrDefault(e => e.Protocol == OnyxNet.Core.Models.TransportProtocol.Tcp && e.RemotePort == 443 && !e.IsLocalNetwork);
-            _selfTestLog.Add(tcp is not null
+            _selfTestLog.Add(tcp is not null && tcp.BytesDown == 0
+                ? $"FAIL P2P Tracker saw the HTTPS peer {tcp.RemoteAddress}:{tcp.RemotePort} but no bytes came back from it (remote address of receive events is probably wrong)"
+                : tcp is not null
                 ? $"OK P2P Tracker saw the HTTPS peer {tcp.RemoteAddress}:{tcp.RemotePort} (seen by {tcp.Source}, {tcp.BytesDown:N0} B down) classified {OnyxNet.P2P.EndpointClassifier.ClassText(tcp.Classification.Class)}"
                 : $"WARN P2P Tracker did not see a TCP endpoint on port 443 ({eps.Count} endpoint(s))");
             var udpEp = eps.FirstOrDefault(e => e.Protocol == OnyxNet.Core.Models.TransportProtocol.Udp && e.RemotePort == 53);
@@ -269,6 +271,10 @@ public partial class App : Application
             _selfTestLog.Add(tcpTotal.BytesDown > 0
                 ? $"OK traffic by protocol: TCP {tcpTotal.BytesDown:N0} B down / {tcpTotal.BytesUp:N0} B up, UDP {udpTotal.BytesDown:N0} B down / {udpTotal.BytesUp:N0} B up, {summary.EndpointCount} remote address(es), top {summary.TopEndpoints.FirstOrDefault()?.Address}"
                 : "WARN traffic by protocol saw no TCP bytes");
+
+            var topAddress = summary.TopEndpoints.FirstOrDefault()?.Address;
+            var topLocal = topAddress is not null && System.Net.IPAddress.TryParse(topAddress, out var topIp) && OnyxNet.Core.Common.IpClassifier.IsLocalOrPrivate(topIp);
+            _selfTestLog.Add(topLocal ? $"WARN top remote address {topAddress} is on a private network (may be a proxy on this runner)" : "OK top remote address is a public host");
 
             var saved = await tracker.StopAsync();
             var history = await _host.Services.GetRequiredService<IGameSessionRepository>().LoadAsync(5);
